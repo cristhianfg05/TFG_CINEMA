@@ -36,3 +36,11 @@ source_assets/**/*.import
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Local agent instructions, planning and prompts
+/AGENTS.md
+/.agents/
+/PLAN_DESARROLLO_CINEMA_CLEANER.md
+/docs/pipeline/MCP_SETUP.md
+/art_source/arcade_last_usher_survivor/PROMPTS.md
+/art_source/ui/main_menu/la_ultima_sesion_header_v1.md
