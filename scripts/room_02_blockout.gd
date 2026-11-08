@@ -42,6 +42,7 @@ const WALL_GRILLE_SCENE := preload("res://assets/models/source/room_1/RejillaPar
 const HANGING_HEART_SCENE := preload("res://assets/models/source/room_2/CorazonColgado.glb")
 const PETALS_SCENE := preload("res://assets/models/source/room_2/Petalos.glb")
 const BOW_SCENE := preload("res://assets/models/source/room_2/Lazo.glb")
+const CeilingPlafonGrid := preload("res://scripts/cinema_ceiling_plafon_grid.gd")
 
 const CARPET := preload("res://assets/pipeline/materials/room_02_romance_carpet.tres")
 const CHARCOAL := preload("res://resources/materials/cinema_charcoal.tres")
@@ -85,6 +86,7 @@ var _heart_spin_time := 0.0
 
 func _ready() -> void:
 	_build_shell()
+	CeilingPlafonGrid.add_to_room(self, ROOM_CENTER_X, ROOM_WIDTH, ENTRY_Z, ROOM_REAR_Z, &"room_02", false)
 	_build_raked_seating()
 	_build_wall_fixtures()
 	_build_romantic_decorations()
@@ -595,7 +597,7 @@ func _add_wall_glow(node_name: String, at: Vector3) -> void:
 	light.name = node_name
 	light.position = at
 	light.light_color = Color("ffd08a")
-	light.light_energy = 0.24
+	light.light_energy = 0.08
 	light.omni_range = 3.0
 	light.omni_attenuation = 1.35
 	light.shadow_enabled = false

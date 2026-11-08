@@ -8,6 +8,8 @@ const SEALED_BAGS_ABILITY_ICON := preload("res://assets/models/source/general/up
 const ALL_SEEING_EYE_ABILITY_ICON := preload("res://assets/models/source/general/upgrade_icons/upgrade_eye_all_trash.png")
 const JOURNAL_ICON := preload("res://assets/models/source/general/upgrade_icons/icon_objectives.png")
 const OBJECTIVE_STAMP := preload("res://assets/ui/icons/popcorn_stamp.svg")
+const SPRINT_ICON := preload("res://assets/models/source/general/upgrade_icons/upgrade_sprint_gold.png")
+const FeedbackWarmup := preload("res://scripts/ui_feedback_warmup.gd")
 @export var objective_complete_sound: AudioStream
 @export var objective_new_sound: AudioStream
 const VACUUM_MODEL := preload("res://assets/models/source/tools/aspiradora.glb")
@@ -34,9 +36,7 @@ const DARK := Color(0.055, 0.045, 0.043, 0.92)
 const SPRINT_EMPTY := Color("50131d")
 const HUD_LAYOUT_TWEEN_DURATION := 0.34
 const TOOLS_NORMAL_POSITION := Vector2(-330, -250)
-const TOOLS_RECORDING_POSITION := Vector2(-330, -342)
 const BATTERY_NORMAL_POSITION := Vector2(-156, -72)
-const BATTERY_RECORDING_POSITION := Vector2(-156, -164)
 const SPRINT_NORMAL_POSITION := Vector2(-220, -64)
 const SPRINT_RECORDING_POSITION := Vector2(-220, -184)
 const PROMPT_NORMAL_POSITION := Vector2(-420, -360)
@@ -86,6 +86,7 @@ var _coin_panel: PanelContainer
 var _coin_icon: TextureRect
 var _coin_flight_layer: Control
 var _coin_canvas: CanvasLayer
+var _tool_view_canvas: CanvasLayer
 var _carried_sack_view: TextureRect
 var _ability_stack: VBoxContainer
 var _ability_cards: Dictionary = {}
@@ -94,9 +95,9 @@ var _journal_shortcut: Control
 var _manager: Node
 var _player: Node
 var _sprint_bar: ProgressBar
+var _sprint_icon: TextureRect
 var _recording_layout_active := false
 var _recording_layout_tween: Tween
-var _sprint_hide_delay := 0.0
 var _notice_generation := 0
 var _displayed_coins := 0
 var _coin_animation_active := false
@@ -134,6 +135,7 @@ var _objective_tween: Tween
 func _ready() -> void:
 	add_to_group("gameplay_hud")
 	_build_ui()
+	FeedbackWarmup.prepare.call_deferred(self, _objective_panel)
 	_manager = get_tree().get_first_node_in_group("gameplay_manager")
 	_player = get_tree().get_first_node_in_group("player")
 	if _manager:
@@ -170,14 +172,23 @@ func _build_ui() -> void:
 	_hud_root_control.name = "HUDRoot"
 	_hud_root_control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_hud_root_control)
+	# Tool models render below recordings (layer 9), independently of the HUD.
+	_tool_view_canvas = CanvasLayer.new()
+	_tool_view_canvas.name = "ToolViewCanvas"
+	_tool_view_canvas.layer = 8
+	add_child(_tool_view_canvas)
+	var tool_view_root := Control.new()
+	tool_view_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tool_view_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tool_view_canvas.add_child(tool_view_root)
 
 	_build_room_progress(_hud_root_control)
 	_build_bag_status(_hud_root_control)
 	_build_tool_status(_hud_root_control)
-	_build_vacuum_view(_hud_root_control)
+	_build_vacuum_view(tool_view_root)
 	var broom_view := load("res://scripts/broom_viewmodel.gd").new() as Control
-	_hud_root_control.add_child(broom_view)
-	_hud_root_control.move_child(broom_view, 0)
+	tool_view_root.add_child(broom_view)
+	tool_view_root.move_child(broom_view, 0)
 	_build_carried_sack_view(_hud_root_control)
 	_build_sprint_status(_hud_root_control)
 	_build_crosshair_and_messages(_hud_root_control)
@@ -205,6 +216,8 @@ func _build_ui() -> void:
 func set_gameplay_hud_visible(should_show: bool) -> void:
 	if _hud_root_control:
 		_hud_root_control.visible = should_show
+	if _tool_view_canvas:
+		_tool_view_canvas.visible = should_show
 	if _coin_canvas:
 		_coin_canvas.visible = should_show
 
@@ -219,20 +232,18 @@ func set_recording_layout_active(active: bool, animate: bool = true) -> void:
 	_recording_layout_active = active
 	if _recording_layout_tween != null and _recording_layout_tween.is_valid():
 		_recording_layout_tween.kill()
-	var tools_target := TOOLS_RECORDING_POSITION if active else TOOLS_NORMAL_POSITION
-	var battery_target := BATTERY_RECORDING_POSITION if active else BATTERY_NORMAL_POSITION
+	# The corner inventory stays fixed; only the central controls make room
+	# for the recording panel.
 	var sprint_target := SPRINT_RECORDING_POSITION if active else SPRINT_NORMAL_POSITION
 	var prompt_target := PROMPT_RECORDING_POSITION if active else PROMPT_NORMAL_POSITION
 	if not animate:
-		_set_bottom_anchored_top(_tool_slots, tools_target.y)
-		_set_bottom_anchored_top(_vacuum_battery_gauge, battery_target.y)
 		_set_bottom_anchored_top(_sprint_bar, sprint_target.y)
+		_set_bottom_anchored_top(_sprint_icon, sprint_target.y - 9.0)
 		_set_bottom_anchored_top(_prompt_label, prompt_target.y)
 		return
 	_recording_layout_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	_tween_bottom_anchored_top(_tool_slots, tools_target.y)
-	_tween_bottom_anchored_top(_vacuum_battery_gauge, battery_target.y)
 	_tween_bottom_anchored_top(_sprint_bar, sprint_target.y)
+	_tween_bottom_anchored_top(_sprint_icon, sprint_target.y - 9.0)
 	_tween_bottom_anchored_top(_prompt_label, prompt_target.y)
 
 
@@ -248,9 +259,24 @@ func _tween_bottom_anchored_top(control: Control, top_offset: float) -> void:
 	_recording_layout_tween.tween_property(control, "offset_bottom", top_offset + height, HUD_LAYOUT_TWEEN_DURATION)
 
 
-func set_coin_overlay_above_menu(enabled: bool) -> void:
+func set_coin_overlay_above_menu(enabled: bool, archive_scale := 0.0) -> void:
 	if _coin_canvas:
 		_coin_canvas.layer = 31 if enabled else 11
+	var in_archive := enabled and archive_scale > 0.0
+	var ratio := archive_scale if in_archive else 1.0
+	# The raised HUD must follow the archive's scale so it cannot cover its tabs.
+	_place_corner_hud(_coin_panel, ratio, 14.0 if in_archive else 62.0, Vector2(230, 84))
+	_place_corner_hud(_journal_shortcut, ratio, 120.0 if in_archive else 154.0, Vector2(230, 82))
+
+
+func _place_corner_hud(control: Control, ratio: float, top: float, dimensions: Vector2) -> void:
+	if control == null:
+		return
+	control.scale = Vector2.ONE * ratio
+	control.offset_left = -250.0 * ratio
+	control.offset_top = top * ratio
+	control.offset_right = control.offset_left + dimensions.x
+	control.offset_bottom = control.offset_top + dimensions.y
 
 
 func _build_room_progress(root: Control) -> void:
@@ -567,7 +593,7 @@ func _build_tool_status(root: Control) -> void:
 	_tool_slots.name = "ToolSlots"
 	_tool_slots.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	# Selected diamond at the upper right, two smaller previews descending left.
-	# The recording animation still raises the cluster with the rest of the HUD.
+	# This corner cluster stays fixed when a recording appears.
 	_tool_slots.position = TOOLS_NORMAL_POSITION
 	_tool_slots.size = Vector2(312, 232)
 	_tool_slots.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -807,26 +833,40 @@ func _build_sprint_status(root: Control) -> void:
 	_sprint_bar.name = "SprintStamina"
 	_sprint_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_sprint_bar.position = SPRINT_NORMAL_POSITION
-	_sprint_bar.size = Vector2(440, 18)
+	_sprint_bar.size = Vector2(440, 10)
 	_sprint_bar.min_value = 0.0
 	_sprint_bar.max_value = 100.0
 	_sprint_bar.value = 100.0
 	_sprint_bar.show_percentage = false
 	_sprint_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_sprint_bar.add_theme_stylebox_override("background", _panel_style(SPRINT_EMPTY, Color("291016"), 6, 2))
-	_sprint_bar.add_theme_stylebox_override("fill", _panel_style(GOLD, Color("ffe098"), 6, 1))
+	_sprint_bar.add_theme_stylebox_override("background", _panel_style(SPRINT_EMPTY, Color("291016"), 4, 1))
+	_sprint_bar.add_theme_stylebox_override("fill", _panel_style(GOLD, Color("ffe098"), 4, 1))
 	_sprint_bar.visible = false
 	root.add_child(_sprint_bar)
+	_sprint_bar.offset_bottom = _sprint_bar.offset_top + 10.0
+	_sprint_icon = TextureRect.new()
+	_sprint_icon.name = "SprintIcon"
+	_sprint_icon.texture = SPRINT_ICON
+	_sprint_icon.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_sprint_icon.position = SPRINT_NORMAL_POSITION + Vector2(-34, -9)
+	_sprint_icon.size = Vector2(28, 28)
+	_sprint_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sprint_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_sprint_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sprint_icon.visible = false
+	root.add_child(_sprint_icon)
+	_sprint_icon.offset_right = _sprint_icon.offset_left + 28.0
+	_sprint_icon.offset_bottom = _sprint_icon.offset_top + 28.0
 
 
-func _update_sprint_bar(delta: float) -> void:
+func _update_sprint_bar(_delta: float) -> void:
 	if _sprint_bar == null or _player == null or not _player.has_method("get_sprint_state"):
 		return
 	var state: Dictionary = _player.get_sprint_state()
 	var duration := float(state.get("duration", 0.0))
 	if not bool(state.get("unlocked", false)) or duration <= 0.0:
 		_sprint_bar.visible = false
-		_sprint_hide_delay = 0.0
+		_sprint_icon.visible = false
 		return
 	var remaining := clampf(float(state.get("remaining", 0.0)), 0.0, duration)
 	_sprint_bar.value = remaining / duration * 100.0
@@ -834,11 +874,10 @@ func _update_sprint_bar(delta: float) -> void:
 	var is_recharging := remaining < duration - 0.005
 	if is_active or is_recharging:
 		_sprint_bar.visible = true
-		_sprint_hide_delay = 0.85
-	elif _sprint_bar.visible:
-		_sprint_hide_delay = maxf(0.0, _sprint_hide_delay - delta)
-		if is_zero_approx(_sprint_hide_delay):
-			_sprint_bar.visible = false
+		_sprint_icon.visible = true
+	else:
+		_sprint_bar.visible = false
+		_sprint_icon.visible = false
 
 
 func _build_crosshair_and_messages(root: Control) -> void:
@@ -911,6 +950,7 @@ func _update_state() -> void:
 	var clean_percent: float = _manager.get_clean_percent(current_room_id)
 	_room_title.text = {
 		&"room_01": "SALA 1 — TUTORIAL",
+		&"room_02": "SALA 2 — ROMÁNTICA",
 		&"left_corridor": "PASILLO — ALA DERECHA",
 		&"manager_office": "DESPACHO DEL MANAGER",
 		&"lobby": "VESTÍBULO",
@@ -933,7 +973,7 @@ func _collect_objective_states() -> Dictionary:
 	var states := {}
 	if _manager == null:
 		return states
-	states["room_01_clean"] = {"completed": bool(_manager.room_completed), "title": "Limpia la Sala 1", "description": "La primera sala ya está lista para otra sesión."}
+	states["room_01_clean"] = {"completed": _manager.is_room_fully_clean(&"room_01"), "title": "Limpia la Sala 1", "description": "La primera sala está completamente limpia."}
 	for objective in _manager.get_cinema_objectives():
 		var key := String(objective.get("id", objective.get("title", "")))
 		states[key] = {"completed": bool(objective.get("completed", false)), "title": String(objective.get("title", "")), "description": String(objective.get("description", objective.get("progress", "")))}
@@ -951,9 +991,8 @@ func _initialize_objective_states() -> void:
 
 
 func _play_collectible_reward_sound(_collectible_id: String) -> void:
-	# Physical figures and arcade poster prizes share this signal. Reuse the
-	# approved objective piano without replaying it in a completion toast that
-	# this same prize may trigger (for example, an arcade Difficult objective).
+	# Figure pickup uses the approved piano. If the tenth figure also completes
+	# the collection objective, mute that toast's duplicate piano.
 	var current_states := _collect_objective_states()
 	for key in current_states:
 		if _objective_states.has(key) and not bool(_objective_states[key].completed) and bool(current_states[key].completed):
@@ -970,10 +1009,12 @@ func _check_objective_completion() -> void:
 		var current: Dictionary = next_states[key]
 		if not _objective_states.has(key):
 			var revealed := current.duplicate()
+			revealed["id"] = key
 			revealed["kind"] = &"new"
 			_objective_queue.append(revealed)
 		elif not bool(_objective_states[key].completed) and bool(current.completed):
 			var finished := current.duplicate()
+			finished["id"] = key
 			finished["kind"] = &"completed"
 			finished["mute_sound"] = _collectible_completed_objective_silences.has(key)
 			_collectible_completed_objective_silences.erase(key)
@@ -1067,7 +1108,12 @@ func _show_next_objective_toast() -> void:
 	var completed := _objective_toast_kind == &"completed"
 	_objective_caption.text = "OBJETIVO COMPLETADO" if completed else "NUEVO OBJETIVO"
 	_objective_title.text = String(objective.title)
-	_objective_description.text = String(objective.description)
+	var description := String(objective.description)
+	if completed and String(objective.get("id", "")).begins_with("movie_watched_room_"):
+		var room_number := int(String(objective.id).get_slice("_", 3))
+		var reward := int(_manager.Rules.OBJECTIVE_REWARDS.get(objective.id, 0))
+		description = "Sala %d · +%s monedas" % [room_number, _manager.format_money(reward)]
+	_objective_description.text = description
 	_objective_slot.visible = completed
 	_objective_tab_hint.visible = not completed
 	_objective_stamp.position.y = -160.0
@@ -1075,6 +1121,7 @@ func _show_next_objective_toast() -> void:
 	_objective_panel.modulate.a = 0.0
 	_objective_panel.position.y = 92.0
 	_objective_panel.visible = true
+	_fit_objective_panel.call_deferred()
 	_objective_tween = create_tween()
 	_objective_tween.tween_property(_objective_panel, "modulate:a", 1.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_objective_tween.parallel().tween_property(_objective_panel, "position:y", 108.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -1092,6 +1139,13 @@ func _show_next_objective_toast() -> void:
 		_objective_toast_active = false
 		_show_next_objective_toast()
 	)
+
+
+func _fit_objective_panel() -> void:
+	# Wrapped labels report their old minimum while the toast is hidden.
+	await get_tree().process_frame
+	if _objective_panel.visible:
+		_objective_panel.size.y = maxf(114.0, _objective_panel.get_combined_minimum_size().y)
 
 
 func consume_new_objective_tab() -> bool:

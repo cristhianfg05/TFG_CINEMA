@@ -37,7 +37,8 @@ func begin_collection(collector: Node3D, arrived: Callable) -> bool:
 	var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tween.tween_method(func(t: float):
 		if is_instance_valid(collector):
-			global_position = start.lerp(collector.global_position + Vector3.UP * 1.05, t * t)
+			var target: Vector3 = collector.get_collection_target_position() if collector.has_method("get_collection_target_position") else collector.global_position + Vector3.UP * 1.05
+			global_position = start.lerp(target, t * t)
 			_flight.scale = Vector3.ONE * float(definition.model_scale) * lerpf(1.0,0.12,t), 0.0, 1.0, 0.28)
 	tween.tween_callback(func():
 		if arrived.is_valid(): arrived.call(self))

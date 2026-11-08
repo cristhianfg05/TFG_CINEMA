@@ -32,12 +32,12 @@ func _run() -> void:
 	await _shot(main, camera, "04_room3_large_speaker", Vector3(-15.2, 2.0, 51.2), Vector3(-19.6, 2.0, 55.3))
 	await _shot(main, camera, "05_room4_witch_ground", room4.to_global(Vector3(-47.0, 1.6, -5.5)), room4.to_global(Vector3(-46.9, 1.0, -8.59)))
 	var manager := main.get_node("GameplayManager")
-	manager.collect_collectible("arcade_reel_rescue_normal_poster")
-	main.get_node("UpgradeMenu").open_menu(&"collectibles", "arcade_reel_rescue_normal_poster")
+	manager.collect_collectible("devorapalomitas")
+	main.get_node("UpgradeMenu").open_menu(&"collectibles", "devorapalomitas")
 	await create_timer(0.3).timeout
 	await RenderingServer.frame_post_draw
-	var poster_image := ProjectSettings.globalize_path("%s/06_collectible_poster.png" % OUTPUT_DIR)
-	print("CAPTURE 06_collectible_poster ", root.get_texture().get_image().save_png(poster_image))
+	var figure_image := ProjectSettings.globalize_path("%s/06_collectible_figure.png" % OUTPUT_DIR)
+	print("CAPTURE 06_collectible_figure ", root.get_texture().get_image().save_png(figure_image))
 	main.get_node("UpgradeMenu").close_menu()
 	main.queue_free()
 	await process_frame

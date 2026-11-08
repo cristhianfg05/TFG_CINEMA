@@ -1,0 +1,16 @@
+{
+  "family": "ceiling_light_on_v3",
+  "status": "candidate_01_approved_and_integrated",
+  "approved_output": "assets/audio/sfx/world/ceiling_light_on_01.wav",
+  "runtime_volume_db": -10.0,
+  "source": "audio_source/generated/sfx/ceiling_light_on_v2/ceiling_light_on_v2_03.wav",
+  "source_model": "Stable Audio 3 Small-SFX, sm-sfx / same-s, local TFLite CPU, seed 601",
+  "method": "Attenuate only the initial hit, smoothly returning to unity gain between 65 and 200 ms. Preserve original pitch, duration, and all samples of the reverberation tail after 200 ms. No further loudness normalization, which would alter that tail. No new model generation.",
+  "duration_seconds": 0.55,
+  "format": "stereo 44100 Hz PCM16 WAV",
+  "candidates_reviewed": [
+    {"id": "01", "hit_gain_db": -1.0, "output": "audio_source/generated/sfx/ceiling_light_on_v3/ceiling_light_on_v3_01.wav", "selected": true},
+    {"id": "02", "hit_gain_db": -2.0, "selected": false},
+    {"id": "03", "hit_gain_db": -3.0, "selected": false}
+  ]
+}

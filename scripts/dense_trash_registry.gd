@@ -7,6 +7,7 @@ const CELL := 2.0
 const CHUNK := 8.0
 const MAX_PROXIES := 256
 const MAX_BODIES := 48
+const DRAW_DISTANCE_SQUARED := 100.0 * 100.0
 const BROOM_PUSH_SPEED := 4.4 # Applies to the base broom and both upgrade levels.
 const MOVING_COLLISION_CLEARANCE := 0.025
 const FLOOR_VISUAL_CLEARANCE := 0.004
@@ -24,6 +25,8 @@ var manager: Node
 var refresh_time := 0.0
 var _revealed_room := ""
 var _reveal_material: StandardMaterial3D
+var _reveal_warmup_requested := false
+var _reveal_prepared := false
 var profile_total_usec := 0
 var profile_ticks := 0
 var _placement_exclusions: Array[RID] = []
@@ -32,6 +35,10 @@ var _minimum_floor: Callable
 func _ready() -> void:
 	add_to_group("dense_trash_registry")
 	manager = get_tree().get_first_node_in_group("gameplay_manager")
+	_reveal_material = StandardMaterial3D.new()
+	_reveal_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_reveal_material.no_depth_test = true
+	_reveal_material.albedo_color = Color("f4ad37")
 
 func _cell(pos: Vector3) -> Vector3i:
 	return Vector3i(floori(pos.x / CELL),floori(pos.y / CELL),floori(pos.z / CELL))
@@ -112,6 +119,9 @@ func populate(room: StringName, small: Array[Vector3], large: Array[Vector3], pa
 		manager.total_trash = count.x+count.y
 		manager.remaining_trash = int(manager.room_trash_remaining[String(room)])
 	manager.state_changed.emit()
+	if not _reveal_warmup_requested:
+		_reveal_warmup_requested = true
+		call_deferred("_prewarm_reveal")
 
 func _scatter_pose(anchors: Array[Vector3], index: int, info: Dictionary, yaw: float,
 		tilt: Vector3, rng: RandomNumberGenerator, occupied: Dictionary) -> Dictionary:
@@ -525,7 +535,7 @@ func _refresh_proxies() -> void:
 			var bounds: AABB = view.multimesh.custom_aabb
 			var nearest := player.global_position.clamp(bounds.position, bounds.end)
 			var distance_squared := nearest.distance_squared_to(player.global_position)
-			view.visible = not group.indices.is_empty() and ((group.room==room and distance_squared<676.0) or distance_squared<100.0 or group.room==_revealed_room)
+			view.visible = not group.indices.is_empty() and (group.room==room or distance_squared<DRAW_DISTANCE_SQUARED or group.room==_revealed_room)
 
 func _on_proxy_tree_exiting(index: int, proxy: Node) -> void:
 	# A replacement may already exist when an old proxy finishes queue_free().
@@ -533,12 +543,58 @@ func _on_proxy_tree_exiting(index: int, proxy: Node) -> void:
 		proxies.erase(index)
 
 func reveal(room: StringName, enabled: bool) -> void:
-	_revealed_room = String(room) if enabled else ""
-	if _reveal_material == null:
-		_reveal_material = StandardMaterial3D.new()
-		_reveal_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_reveal_material.no_depth_test = true
-		_reveal_material.albedo_color = Color("f4ad37")
+	var next_room := String(room) if enabled else ""
+	if next_room == _revealed_room:
+		return
+	var previous_room := _revealed_room
+	_revealed_room = next_room
 	for group in groups.values():
+		# Other rooms already have no overlay. Updating thousands of unchanged
+		# render instances here used to stall even the second activation.
+		if group.room != previous_room and group.room != next_room:
+			continue
 		for view in group.views:
-			view.material_overlay = _reveal_material if enabled and group.room==String(room) else null
+			view.material_overlay = _reveal_material if group.room == next_room else null
+
+
+func _prewarm_reveal() -> void:
+	if DisplayServer.get_name() == "headless":
+		_reveal_prepared = true
+		return
+	# Match the actual MultiMesh vertex formats and MSAA during the opening,
+	# so the first Eye activation does not compile a new GPU pipeline.
+	var viewport := SubViewport.new()
+	viewport.name = "EyeMaterialWarmup"
+	viewport.size = Vector2i(128, 96)
+	viewport.own_world_3d = true
+	viewport.msaa_3d = get_viewport().msaa_3d
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(viewport)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 4.0
+	camera.position = Vector3(0, 0, 6)
+	viewport.add_child(camera)
+	var index := 0
+	for info in templates.values():
+		var bounds: AABB = info.bounds
+		var factor := 0.65 / maxf(bounds.size.length(), 0.01)
+		var offset := Vector3(float(index % 4) - 1.5, 0.5 - float(index / 4), 0)
+		var pose := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * factor), offset - bounds.get_center() * factor)
+		for part in info.parts:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = part.mesh
+			mm.instance_count = 1
+			mm.set_instance_transform(0, pose * part.transform)
+			mm.set_instance_color(0, Color.WHITE)
+			var view := MultiMeshInstance3D.new()
+			view.multimesh = mm
+			view.material_overlay = _reveal_material
+			view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			viewport.add_child(view)
+		index += 1
+	await RenderingServer.frame_post_draw
+	_reveal_prepared = true
+	viewport.queue_free()

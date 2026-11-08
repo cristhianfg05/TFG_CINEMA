@@ -36,11 +36,11 @@ Se pagan objetivos automáticamente una sola vez, sin multiplicador de reciclaje
 
 | Objetivo | Monedas |
 | --- | ---: |
-| Salida de Sala 1 al 95 % | 0,50 |
+| Sala 1 completamente limpia (100 %) | 0,50 |
 | Sala 2 al 100 % | 1,00 |
 | Sala 3 al 100 % | 1,00 |
 | Sala 4 al 100 % | 1,50 |
-| Vestíbulo al 95 % | 1,00 |
+| Vestíbulo completamente limpio (100 %) | 1,00 |
 | Reactivar las cuatro películas | 1,00 |
 | Ver un rato cada película, cuatro objetivos | 0,25 cada uno |
 | Primera recreativa en Difícil | 1,00 |
@@ -50,6 +50,8 @@ Se pagan objetivos automáticamente una sola vez, sin multiplicador de reciclaje
 | **Total posible** | **12,00** |
 
 La cadena de puertas sigue siendo: Sala 1 al 95 % → ala derecha y despacho; ambos al 95 % → Salas 2 y 3; ambas al 95 % → vestíbulo; vestíbulo al 95 % → ala izquierda y Sala 4. La maza exige el 100 % exacto de todas las zonas construidas, sin la sala final. Ninguna compra es un requisito de apertura.
+
+La salida de Sala 1 y el acceso al ala izquierda anuncian su apertura al 95 % sin sello ni recompensa de limpieza. Los objetivos «Limpia la Sala 1» y «Limpia el vestíbulo» siguen pendientes hasta retirar todos sus objetos; entonces se muestra el sello y se paga una sola vez. `room_completed` conserva su significado histórico de salida desbloqueada para puertas, grabaciones y partidas existentes. Las partidas que ya cobraron una recompensa al 95 % conservan el cobro, pero el diario solo marcará el objetivo al llegar al 100 %.
 
 ## Guardado y migración
 

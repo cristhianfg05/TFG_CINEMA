@@ -24,3 +24,13 @@ El viento no usa partículas costosas ni modifica el GLB: son 24 instancias de u
 - Los dos WAV de juego actuales pasan `tools/audio/validate_audio.py` como PCM16 estéreo de 44,1 kHz, sin clipping (picos 16996 y 18292/32767). Los antiguos se conservan.
 
 Queda pendiente escuchar y ajustar los niveles en una partida interactiva con Godot MCP, que no estaba conectado durante esta verificación.
+
+## Controles y captura de residuos — 2026-11-05
+
+Mano, escoba y aspiradora usan `collect_item` (clic derecho). Mantenerlo repite el barrido al ritmo de la escoba y mantiene encendida la aspiradora; soltarlo detiene la succión. El clic izquierdo conserva las interacciones ajenas a estas tres herramientas, incluido el golpe de maza.
+
+Se reprodujo que un residuo atraído podía quedar fuera del cono calculado desde la boquilla antes de alcanzar la zona de recogida, especialmente al apuntar al suelo. El cono y la comprobación de visibilidad ahora parten de la cámara; se conserva el alcance desde la boquilla y la entrada animada en la bolsa al llegar al jugador. La bolsa llena y los muros siguen impidiendo recoger.
+
+Las representaciones de escoba y aspiradora comparten `ToolViewCanvas` en capa 8, debajo de las grabaciones (9) y del HUD (10). La visibilidad de esta capa sigue la del HUD, incluidas las secuencias que lo ocultan. No se modifican los modelos fuente. La escoba pasa de escala de vista 0,55 a 0,90, con posición `(0.44, -0.84, -1.43)` e inclinación de reposo de 10° en X para sostenerla más grande y vertical; mantiene el empuje hacia delante.
+
+Validación: `tests/tool_actions_and_vacuum_capture_smoke.gd` reproduce el fallo previo y comprueba recogida completa desde suelo de papel y cubo, llegada cerca del jugador, capacidad de bolsa y bloqueo por pared. En ejecución gráfica también comprueba clic derecho para aspirar y barrer, liberación del gatillo, repetición del barrido mantenido y exclusión del clic izquierdo. Inspección con Godot MCP y captura de la escoba detrás de la grabación.

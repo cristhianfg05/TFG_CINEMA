@@ -20,22 +20,22 @@ func _run() -> void:
 	if intro and intro.has_method("complete_immediately"):
 		intro.complete_immediately()
 	var manager := get_first_node_in_group("gameplay_manager")
-	var poster_ids := [
-		"arcade_reel_rescue_normal_poster",
-		"arcade_reel_rescue_hard_poster",
-		"arcade_second_game_normal_poster",
-		"arcade_second_game_hard_poster",
+	var figure_ids := [
+		"capitan_orbita",
+		"amelia_del_anden",
+		"devorapalomitas",
+		"detective_mecha_corta",
 	]
-	for poster_id in poster_ids:
-		manager.collect_collectible(poster_id)
+	for figure_id in figure_ids:
+		manager.collect_collectible(figure_id)
 	var menu := get_first_node_in_group("upgrade_menu")
-	for index in poster_ids.size():
-		menu.open_menu(&"collectibles", poster_ids[index])
+	for index in figure_ids.size():
+		menu.open_menu(&"collectibles", figure_ids[index])
 		for frame in 5:
 			await process_frame
 			await RenderingServer.frame_post_draw
-		var path := "res://.godot/collectible_poster_%02d_visual.png" % (index + 1)
-		print("COLLECTIBLE_POSTER_VISUAL %s error=%d" % [path, root.get_texture().get_image().save_png(path)])
+		var path := "res://.godot/collectible_figure_%02d_visual.png" % (index + 1)
+		print("COLLECTIBLE_FIGURE_VISUAL %s error=%d" % [path, root.get_texture().get_image().save_png(path)])
 		menu.close_menu()
 	main.queue_free()
 	await process_frame

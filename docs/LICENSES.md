@@ -17,4 +17,6 @@ Todo recurso externo o generado debe registrarse antes de entrar en una build.
 
 No incorporar un recurso si no se puede acreditar su procedencia y permiso de uso para el TFG y la distribución prevista.
 
+Los iconos de Velocidad y Ancho de barrido se generaron con la herramienta de imágenes de OpenAI el 8 de noviembre de 2026. El registro de los dos PNG, sus instrucciones de generación y archivos integrados está en `art_source/ui/broom_upgrade_icons_v1.json`. Godot conserva el canal alfa y limita la importación a 256 px para su uso en el menú. Las condiciones de generación se documentan con el resto de imágenes de la versión en la que se distribuyan.
+
 Meshy indica oficialmente que los assets del plan gratuito usan CC BY 4.0 con atribución y que los de planes de pago pueden mantenerse como propiedad privada. El usuario confirmó el 2026-09-08 que los cuatro personajes se generaron con una cuenta de pago. Queda pendiente conservar el comprobante y las condiciones aplicables a las generaciones; prompts y costes/créditos siguen pendientes: <https://help.meshy.ai/en/articles/10137554-what-is-the-ownership-of-the-generated-models>.

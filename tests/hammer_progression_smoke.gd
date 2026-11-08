@@ -17,6 +17,8 @@ func _run() -> void:
 	await process_frame
 	await physics_frame
 	var manager := main.get_node("GameplayManager") as GameplayManager
+	var access_messages: Array[String] = []
+	manager.notification_requested.connect(func(message: String): access_messages.append(message))
 	var right_wing := main.get_node("LeftWingBlockout")
 	var expansion := main.get_node("CinemaExpansionBlockout")
 	var pickup := right_wing.get_node("ManagerHammerPickup")
@@ -33,6 +35,10 @@ func _run() -> void:
 	_clean(manager, &"room_01", 96)
 	manager._evaluate_room_completion()
 	_expect(office.shutter.is_open and not room_two.shutter.is_open and not expansion._room_three_shutter.is_open, "Room 1 must open only right wing and office")
+	manager._check_monetary_objectives()
+	_expect(not manager.is_room_fully_clean(&"room_01") and not manager.claimed_objective_rewards.has("room_01_clean"), "Room 1's 95% gate completed or paid its 100% objective")
+	_expect(not bool(main.get_node("GameplayHUD")._collect_objective_states()["room_01_clean"].completed), "Room 1 stamped its objective at the 95% access threshold")
+	_expect(access_messages.any(func(message: String): return message.contains("Salida de la Sala 1 desbloqueada")), "Room 1's access notice is missing")
 	_clean(manager, &"manager_office", 96)
 	_clean(manager, &"left_corridor", 96)
 	manager.state_changed.emit()
@@ -42,12 +48,20 @@ func _run() -> void:
 	manager.state_changed.emit()
 	_expect(expansion._lobby_shutter.is_open and not expansion._right_shutter.is_open and not expansion._room_four_shutter.is_open, "Rooms 2 and 3 did not open only the vestibule")
 	_clean(manager, &"lobby", 96)
+	manager.first_room_exit_seen = true
 	manager.state_changed.emit()
 	_expect(expansion._right_shutter.is_open and expansion._room_four_shutter.is_open, "Clean vestibule did not open left wing and Room 4")
+	manager._check_monetary_objectives()
+	_expect(not manager.claimed_objective_rewards.has("lobby_clean") and not manager.get_cinema_objectives().any(func(objective: Dictionary): return objective.id == "lobby_clean" and objective.completed), "Vestibule's 95% gate completed or paid its 100% objective")
+	_expect(not bool(main.get_node("GameplayHUD")._collect_objective_states()["lobby_clean"].completed), "Vestibule stamped its objective at the 95% access threshold")
+	_expect(access_messages.any(func(message: String): return message.contains("Acceso al ala izquierda desbloqueado")), "Vestibule's access notice is missing")
 	_expect(not manager.is_hammer_unlocked(), "95% incorrectly unlocked hammer")
 	for area in manager.HAMMER_REQUIRED_AREAS:
 		_clean(manager, area, 100)
 	manager.state_changed.emit()
+	manager._check_monetary_objectives()
+	_expect(manager.claimed_objective_rewards.has("room_01_clean") and manager.claimed_objective_rewards.has("lobby_clean"), "Fully cleaned Room 1 and vestibule did not pay their objectives")
+	_expect(bool(main.get_node("GameplayHUD")._collect_objective_states()["room_01_clean"].completed) and bool(main.get_node("GameplayHUD")._collect_objective_states()["lobby_clean"].completed), "Fully cleaned zones did not stamp their objectives")
 	_expect(manager.is_hammer_unlocked() and pickup.get_interaction_prompt() == "[E] Coger maza", "100% did not unlock manager hammer")
 	pickup.interact(main.get_node("Player"))
 	await process_frame

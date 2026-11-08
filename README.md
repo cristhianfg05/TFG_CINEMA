@@ -2,17 +2,19 @@
 
 Proyecto de TFG: juego de limpieza en primera persona desarrollado con Godot y GDScript para Windows. Estética low-poly, cuatro salas construidas y una sala final pendiente de completar.
 
-## Entrega PEC 2 — pec2-v0.1.0
+## Versión actual — pec2-v0.2.0-alpha.1
 
-1. Abre la [release pec2-v0.1.0](https://github.com/cristhianfg05/TFG_CINEMA/releases/tag/pec2-v0.1.0) y descarga **pec2-v0.1.0-windows-x86_64.zip**.
+1. Abre la [release pec2-v0.2.0-alpha.1](https://github.com/cristhianfg05/TFG_CINEMA/releases/tag/pec2-v0.2.0-alpha.1) y descarga **pec2-v0.2.0-alpha.1-windows-x86_64.zip**.
 2. Extrae el ZIP completo en una carpeta de Windows de 64 bits.
 3. Ejecuta **CinemaCleaner.exe**. Conserva **CinemaCleaner.pck** en la misma carpeta; no ejecutes el juego desde dentro del ZIP.
 
 La descarga es portable: **no necesitas instalar Godot, Blender ni Python para jugar**. El repositorio y la release son públicos; puedes descargar el juego sin iniciar sesión en GitHub.
 
-Controles básicos: **WASD** para moverse, ratón para mirar, **clic derecho** para recoger, **clic izquierdo** para escoba/aspiradora, **E** para interactuar y entregar, **Q** para cambiar de herramienta, **Tab** para el diario y **Esc** para pausar.
+Controles básicos: **WASD** para moverse, ratón para mirar, **clic derecho** para recoger con la mano, barrer o aspirar según la herramienta equipada, **E** para interactuar y entregar, **Q** para cambiar de herramienta, **Tab** para el diario y **Esc** para pausar.
 
-Para recompilar esta entrega, usa Godot 4.7.2 Standard y Python 3, descarga los assets con Git LFS y ejecuta `./tools/build/export_pec2_windows.ps1`. El script obtiene únicamente las plantillas oficiales de Windows, las verifica y genera el ZIP bajo `builds/`. Puedes indicar la ruta de Python mediante `-Python`.
+Atajos de prueba: **Ctrl + Shift + F7** abre todas las persianas durante la sesión, sin limpiar zonas, dar monedas ni desbloquear mejoras. **Ctrl + Shift + F8** mantiene el desbloqueo completo y la limpieza de las zonas. La apertura de F7 no se guarda al salir de la partida.
+
+Para recompilar esta entrega, usa Godot 4.7.2 Standard y Python 3, descarga los assets con Git LFS y ejecuta `./tools/build/export_pec2_windows.ps1`. El script verifica las plantillas oficiales de Windows y genera el ZIP bajo `builds/`. Puedes indicar la ruta de Python mediante `-Python`. La [release anterior](https://github.com/cristhianfg05/TFG_CINEMA/releases/tag/pec2-v0.1.0) permanece disponible.
 
 ## Requisitos
 
@@ -58,7 +60,7 @@ También puedes abrirlo sin configurar el `PATH`:
 & 'C:\ruta\a\Godot_v4.7.2-stable_win64.exe' --editor --path .
 ```
 
-Espera a que termine la primera importación de assets. Pulsa **F5** para ejecutar el proyecto completo: la escena principal es `scenes/main/main_menu.tscn`. **Nueva partida** reinicia el progreso y **Continuar** carga el autoguardado. F6 ejecuta únicamente la escena que tengas abierta en el editor.
+Espera a que termine la primera importación de assets. Pulsa **F5** para ejecutar el proyecto completo: la escena principal es `scenes/main/main_menu.tscn`. **Nueva partida** pide confirmación antes de sustituir la única partida guardada y **Continuar** carga el autoguardado. F6 ejecuta únicamente la escena que tengas abierta en el editor.
 
 Para ejecutar el juego directamente desde la terminal:
 
@@ -68,6 +70,14 @@ godot --path .
 
 Si Windows no reconoce `godot`, revisa el `PATH` o utiliza la ruta completa. Si faltan modelos, sonidos o vídeos después de clonar, comprueba que Git LFS está instalado y repite `git lfs pull` antes de reimportar el proyecto.
 
+## Ajustes de la versión de desarrollo
+
+El menú muestra **v0.2.0-alpha.1**. Su número procede de `application/config/version` en `project.godot`. La cabecera y el espacio reservado para capturas se describen en [MAIN_MENU_AND_VERSIONING.md](docs/pipeline/MAIN_MENU_AND_VERSIONING.md).
+
+Abre **Esc → Ajustes** durante la partida o **Ajustes** en el menú principal. Incluye volúmenes, modo de pantalla, resolución, VSync, límite de FPS, brillo, sensibilidad, inversión vertical, campo de visión y balanceo de cámara. Los cambios de pantalla se revierten a los 15 segundos si no se confirman. **Controles** muestra el PNG del teclado y ratón con las acciones del cine y de las dos recreativas.
+
+Los menús se manejan con ratón o con flechas/Tab y Enter; el elemento seleccionado queda resaltado. Esc vuelve al menú anterior. Las preferencias se conservan al cerrar el juego y al empezar otra partida, en un archivo independiente del progreso. Los parámetros y rangos están centralizados en `resources/settings/settings_catalog.gd`; el funcionamiento y las pruebas se explican en [GAME_SETTINGS.md](docs/pipeline/GAME_SETTINGS.md).
+
 ## Pruebas
 
 Las pruebas recientes del sistema incremental usan guardados propios. Para aislar además los datos de Godot, ejecuta desde la raíz este bloque de PowerShell; al terminar restaura `APPDATA`:
@@ -75,13 +85,13 @@ Las pruebas recientes del sistema incremental usan guardados propios. Para aisla
 ```powershell
 $previousAppData = $env:APPDATA
 try {
-    $env:APPDATA = Join-Path (Get-Location) '.godot/readme_test_appdata'
-    godot --headless --path . --script tests/incremental_update_smoke.gd
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Ha fallado la prueba del sistema incremental.'
-    }
+	$env:APPDATA = Join-Path (Get-Location) '.godot/readme_test_appdata'
+	godot --headless --path . --script tests/incremental_update_smoke.gd
+	if ($LASTEXITCODE -ne 0) {
+		throw 'Ha fallado la prueba del sistema incremental.'
+	}
 } finally {
-    $env:APPDATA = $previousAppData
+	$env:APPDATA = $previousAppData
 }
 ```
 

@@ -1,10 +1,11 @@
 param(
     [string]$Godot = 'godot',
-    [string]$Python = 'python'
+    [string]$Python = 'python',
+    [string]$Version = 'pec2-v0.2.0-alpha.1'
 )
 $ErrorActionPreference='Stop'
 $taskRoot=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
-$version='pec2-v0.1.0'
+$version=$Version
 $output=Join-Path $taskRoot ('builds/'+$version)
 $archive=Join-Path $taskRoot ('builds/'+$version+'-windows-x86_64.zip')
 $profile=Join-Path $taskRoot '.godot/pec2_export_appdata'
@@ -47,8 +48,8 @@ Versión: $version
 Extrae el ZIP completo y abre CinemaCleaner.exe en Windows de 64 bits.
 Mantén CinemaCleaner.pck en la misma carpeta. No necesitas instalar Godot.
 
-WASD: moverse. Ratón: mirar. Clic derecho: recoger.
-Clic izquierdo: escoba/aspiradora. E: interactuar y entregar basura.
+WASD: moverse. Ratón: mirar. Clic derecho: usar la herramienta equipada.
+E: interactuar y entregar basura.
 Q: cambiar herramienta. Tab: diario. Esc: pausa.
 
 Nueva partida reinicia el progreso. Continuar carga el autoguardado.

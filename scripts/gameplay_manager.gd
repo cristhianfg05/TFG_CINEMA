@@ -22,7 +22,7 @@ signal trash_deposited(definition_id: String, units: int, earned: int)
 signal broom_swept
 
 const SAVE_PATH := "user://cinema_cleaner_save.json"
-const SAVE_VERSION := 14
+const SAVE_VERSION := 15
 const Rules := preload("res://resources/upgrades/incremental_rules.gd")
 const CINEMA_ROOM_IDS := [&"room_01", &"room_02", &"room_03", &"room_04", &"room_05"]
 const STANDARD_MOVIE_ROOM_IDS := [&"room_01", &"room_02", &"room_03", &"room_04"]
@@ -58,8 +58,8 @@ const BAG_THROW_STREAM := preload("res://assets/audio/sfx/bags/bag_throw_04.wav"
 const DOCUMENT_PICKUP_STREAM := preload("res://assets/audio/sfx/documents/document_pickup_sheet_02_first_half.wav")
 const VACUUM_START_SHORT_STREAM := preload("res://assets/audio/sfx/tools/vacuum_start_01_half.wav")
 const VACUUM_SUCTION_LOOP_STREAM := preload("res://assets/audio/sfx/tools/vacuum_suction_03_steady_loop.wav")
-const FIRST_ARCADE_HARD_POSTER_ID := "arcade_reel_rescue_hard_poster"
-const SECOND_ARCADE_HARD_POSTER_ID := "arcade_second_game_hard_poster"
+const ARCADE_REEL_RESCUE := "reel_rescue"
+const ARCADE_LAST_USHER := "last_usher"
 const VACUUM_LOOP_VOLUME_DB := -13.0
 const VACUUM_LOOP_SILENT_DB := -48.0
 const VACUUM_PLAYER_CAPTURE_DISTANCE := 0.82
@@ -87,7 +87,7 @@ const TRASH_DROP_HEIGHT := 0.25
 const TRASH_FLOOR_GUARD_BATCH_SIZE := 16
 const TRASH_FLOOR_MIN_CLEARANCE := 0.008
 const TRASH_STREAM_INTERVAL := 0.45
-const TRASH_VISIBLE_DISTANCE_SQUARED := 24.0 * 24.0
+const TRASH_VISIBLE_DISTANCE_SQUARED := 100.0 * 100.0
 const TRASH_SIMULATE_DISTANCE_SQUARED := 30.0 * 30.0
 const ROOM_ONE_COIN_TRASH_COUNT := 380
 const ROOM_TWO_COIN_TRASH_COUNT := 20
@@ -157,6 +157,8 @@ var _deposit_timer := 0.0
 var _broom_cooldown := 0.0
 var _save_dirty := false
 var _autosave_elapsed := 0.0
+var _save_task_id: int = -1
+var _save_task_result: Dictionary = {}
 var carried_sack: Dictionary = {}
 var document_definitions: Array[Dictionary] = []
 var last_selected_document_id := ""
@@ -174,6 +176,7 @@ var movie_watched_rooms: Dictionary = {}
 var first_room_exit_seen := false
 var arcade_discovered := false
 var second_arcade_discovered := false
+var arcade_best_difficulty: Dictionary = {}
 var lobby_unlocked := false
 var right_corridor_unlocked := false
 var hammer_taken := false
@@ -316,9 +319,12 @@ func _input(event: InputEvent) -> void:
 		and not event.echo
 		and event.ctrl_pressed
 		and event.shift_pressed
-		and event.keycode == KEY_F8
+		and event.keycode in [KEY_F7, KEY_F8]
 	):
-		debug_unlock_and_clean_all()
+		if event.keycode == KEY_F7:
+			debug_open_all_doors()
+		else:
+			debug_unlock_and_clean_all()
 		get_viewport().set_input_as_handled()
 
 
@@ -336,6 +342,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_finish_save_task(false)
 	_update_progressive_deposit(delta)
 	_broom_cooldown = maxf(0.0, _broom_cooldown - delta)
 	_objective_reward_timer += delta
@@ -344,7 +351,7 @@ func _physics_process(delta: float) -> void:
 		_objective_reward_timer = 0.0
 		_check_monetary_objectives()
 	if _save_dirty and _autosave_elapsed >= 0.75:
-		_save_progress()
+		_queue_save_progress()
 	_trash_stream_elapsed += delta
 	if _trash_stream_elapsed >= TRASH_STREAM_INTERVAL:
 		_trash_stream_elapsed = 0.0
@@ -375,6 +382,14 @@ func reset_authored_room_trash_for_debug() -> void:
 		room_trash_units_remaining[room_key] = int(room_trash_unit_totals.get(room_key, 0))
 	_save_progress()
 	state_changed.emit()
+
+
+func debug_open_all_doors() -> void:
+	# Session-only access: do not alter cleanup, rewards, purchases or saves.
+	for door in get_tree().get_nodes_in_group("roller_shutter_door"):
+		if door is RollerShutterDoor:
+			door.debug_open_door()
+	notification_requested.emit("DEBUG: todas las puertas abiertas.")
 
 
 func debug_unlock_and_clean_all() -> void:
@@ -533,6 +548,9 @@ func _collect_visible_neighbors(primary: Node3D, collector: Node3D, amount: int)
 
 func _has_collection_line_of_sight(collector: Node3D, item: Node3D) -> bool:
 	var origin := collector.global_position + Vector3.UP * 1.55
+	var camera := collector.get_node_or_null("Head/Camera3D") as Camera3D
+	if camera:
+		origin = camera.global_position
 	var query := PhysicsRayQueryParameters3D.create(origin, item.global_position + Vector3.UP * 0.08, 3)
 	if collector is CollisionObject3D:
 		query.exclude = [(collector as CollisionObject3D).get_rid()]
@@ -779,20 +797,31 @@ func try_seal_full_bag() -> bool:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:
 		return false
-	var sack := SEALED_BAG_SCENE.instantiate()
+	var sack := SEALED_BAG_SCENE.instantiate() as SealedBag
 	sack.contained_units = bag_capacity
 	sack.contained_base_value = _pending_base_value
-	sack.created_room_id = &"room_01"
+	sack.created_room_id = _get_player_room_id()
 	sack.delivered = false
+	sack.freeze = true
 	sealed_bags.add_child(sack)
 	sack.global_position = _find_safe_sack_position(player)
+	# Sealing needs the same volume/path checks as dropping a carried sack.
+	# Never consume the inventory if the player is boxed in.
+	var safe_spawn := _resolve_safe_sack_release_transform(sack, sack.global_transform)
+	if safe_spawn.is_empty():
+		sealed_bags.remove_child(sack)
+		sack.queue_free()
+		notification_requested.emit("Necesitas un poco más de espacio para dejar la bolsa.")
+		return false
+	sack.global_transform = safe_spawn.transform
+	sack.freeze = false
 	sack.linear_velocity = Vector3.DOWN * 1.35
 	bag_volume = 0
 	_pending_base_value = 0
 	bag_contents.clear()
 	legacy_bag_units = 0
 	_play_bag_seal_feedback()
-	call_deferred("_make_sack_non_blocking_for_player", sack)
+	call_deferred("_make_sack_non_blocking_for_player", sack.get_instance_id())
 	_save_progress()
 	state_changed.emit()
 	return true
@@ -846,7 +875,7 @@ func _release_carried_sack(release_velocity: Vector3, thrown: bool) -> bool:
 		_play_bag_throw_feedback()
 	carried_sack.clear()
 	_carried_sack_node = null
-	call_deferred("_make_sack_non_blocking_for_player", sack)
+	call_deferred("_make_sack_non_blocking_for_player", sack.get_instance_id())
 	_save_progress()
 	state_changed.emit()
 	return true
@@ -856,10 +885,10 @@ func _resolve_safe_sack_release_transform(sack: SealedBag, desired: Transform3D)
 	var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
 	var collision := sack.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if player == null or collision == null or not collision.shape is SphereShape3D:
-		return {"transform": desired}
+		return {}
 	var camera := player.get_node_or_null("Head/Camera3D") as Camera3D
 	var ray_origin := camera.global_position if camera else player.global_position + Vector3.UP * 1.3
-	var desired_center := collision.global_position
+	var desired_center := desired * collision.position
 	var radius := (collision.shape as SphereShape3D).radius
 	var direction := ray_origin.direction_to(desired_center)
 	var ray_end := desired_center + direction * (radius + 0.06)
@@ -1092,6 +1121,7 @@ func unlock_right_corridor() -> void:
 	if right_corridor_unlocked:
 		return
 	right_corridor_unlocked = true
+	notification_requested.emit("Acceso al ala izquierda desbloqueado. Puedes avanzar o terminar de limpiar el vestíbulo.")
 	_save_progress()
 	state_changed.emit()
 
@@ -1155,20 +1185,37 @@ func mark_second_arcade_discovered() -> void:
 	state_changed.emit()
 
 
+func record_arcade_victory(arcade_id: String, difficulty: int) -> bool:
+	if arcade_id not in [ARCADE_REEL_RESCUE, ARCADE_LAST_USHER] or difficulty not in [0, 1]:
+		return false
+	if difficulty <= int(arcade_best_difficulty.get(arcade_id, -1)):
+		return false
+	arcade_best_difficulty[arcade_id] = difficulty
+	_save_progress()
+	state_changed.emit()
+	return true
+
+
+func get_arcade_best_difficulty(arcade_id: String) -> int:
+	return int(arcade_best_difficulty.get(arcade_id, -1))
+
+
 func get_cinema_objectives() -> Array[Dictionary]:
 	var objectives: Array[Dictionary] = []
 	if not first_room_exit_seen:
 		return objectives
 	if arcade_discovered:
-		var first_arcade_won := is_collectible_found(FIRST_ARCADE_HARD_POSTER_ID)
-		objectives.append({"id": "arcade_found", "title": "¿Tienen consolas?", "description": "Supera Rescata el carrete en Difícil.", "progress": "Completado" if first_arcade_won else "Gana en Difícil", "completed": first_arcade_won, "hint": "La primera recreativa está en el pasillo derecho."})
+		var first_best := get_arcade_best_difficulty(ARCADE_REEL_RESCUE)
+		objectives.append({"id": "arcade_normal", "title": "¿Tienen consolas? — Normal", "description": "Supera Rescata el carrete en Normal o Difícil.", "progress": "Completado" if first_best >= 0 else "Gana en Normal o Difícil", "completed": first_best >= 0, "hint": "La primera recreativa está en el pasillo derecho."})
+		objectives.append({"id": "arcade_found", "title": "¿Tienen consolas? — Difícil", "description": "Supera Rescata el carrete en Difícil.", "progress": "Completado" if first_best >= 1 else "Gana en Difícil", "completed": first_best >= 1, "hint": "La primera recreativa está en el pasillo derecho."})
 	if second_arcade_discovered:
-		var second_arcade_won := is_collectible_found(SECOND_ARCADE_HARD_POSTER_ID)
-		objectives.append({"id": "arcade_second", "title": "¡¿Otra consola más?!", "description": "Supera El último acomodador en Difícil.", "progress": "Completado" if second_arcade_won else "Gana en Difícil", "completed": second_arcade_won, "hint": "La segunda recreativa está en el pasillo izquierdo."})
+		var second_best := get_arcade_best_difficulty(ARCADE_LAST_USHER)
+		objectives.append({"id": "arcade_second_normal", "title": "¡¿Otra consola más?! — Normal", "description": "Supera El último acomodador en Normal o Difícil.", "progress": "Completado" if second_best >= 0 else "Gana en Normal o Difícil", "completed": second_best >= 0, "hint": "La segunda recreativa está en el pasillo izquierdo."})
+		objectives.append({"id": "arcade_second", "title": "¡¿Otra consola más?! — Difícil", "description": "Supera El último acomodador en Difícil.", "progress": "Completado" if second_best >= 1 else "Gana en Difícil", "completed": second_best >= 1, "hint": "La segunda recreativa está en el pasillo izquierdo."})
 	objectives.append({
 		"id": "movies_reactivated",
-		"title": "Reactiva las películas %d/4" % _get_standard_movie_activation_count(),
-		"description": "Las cuatro salas vuelven a proyectar películas.",
+		"title": "Reactiva la música %d/4" % _get_standard_movie_activation_count(),
+		"description": "Haz que vuelva a sonar la música en las cuatro salas.",
 		"progress": "%d / 4" % _get_standard_movie_activation_count(),
 		"completed": _get_standard_movie_activation_count() >= STANDARD_MOVIE_ROOM_IDS.size(),
 		"hint": "Las palancas están en la sala del manager, al fondo del pasillo.",
@@ -1188,9 +1235,9 @@ func get_cinema_objectives() -> Array[Dictionary]:
 		objectives.append({
 			"id": "lobby_clean",
 			"title": "Limpia el vestíbulo",
-			"description": "Deja el centro del cine limpio para abrir el ala izquierda.",
-			"progress": "Completado" if are_required_areas_clean([&"lobby"]) else "Progreso: %.2f %%" % lobby_percent,
-			"completed": are_required_areas_clean([&"lobby"]),
+			"description": "Deja el centro del cine completamente limpio. El ala izquierda se abre al 95 %.",
+			"progress": "Completado" if is_room_fully_clean(&"lobby") else "Progreso: %.2f %%" % lobby_percent,
+			"completed": is_room_fully_clean(&"lobby"),
 			"hint": "",
 		})
 	if right_corridor_unlocked:
@@ -1208,9 +1255,9 @@ func get_cinema_objectives() -> Array[Dictionary]:
 		if is_room_activated(room_id):
 			objectives.append({
 				"id": "movie_watched_%s" % room_id,
-				"title": "¿De qué será esta película?",
-				"description": "Sala %d - Siéntate un rato y disfruta" % (index + 1),
-				"progress": "Sala %d - %s" % [index + 1, "Completado" if is_movie_watched(room_id) else "Siéntate un rato y disfruta"],
+				"title": "Disfruta de la música",
+				"description": "Sala %d - Escucha la música completa sentado" % (index + 1),
+				"progress": "Sala %d - %s" % [index + 1, "Completado" if is_movie_watched(room_id) else "Escucha la música completa sentado"],
 				"completed": is_movie_watched(room_id),
 				"hint": "",
 			})
@@ -1278,7 +1325,7 @@ func collect_document(document_id: String, physical_document: Node = null) -> bo
 		return false
 	_found_document_ids[document_id] = true
 	_sync_document_definition_state(document_id)
-	_save_progress()
+	_save_dirty = true
 	if physical_document != null and is_instance_valid(physical_document) and physical_document.has_method("collect"):
 		physical_document.collect()
 	document_pickup_audio.play()
@@ -1419,7 +1466,7 @@ func collect_collectible(
 		return false
 	_found_collectible_ids[collectible_id] = true
 	_sync_collectible_definition_state(collectible_id)
-	_save_progress()
+	_save_dirty = true
 	if physical_collectible != null and is_instance_valid(physical_collectible) and physical_collectible.has_method("collect"):
 		physical_collectible.collect()
 	collectible_found.emit(collectible_id)
@@ -1436,7 +1483,7 @@ func mark_collectible_viewed(collectible_id: String) -> bool:
 	last_selected_collectible_id = collectible_id
 	_sync_collectible_definition_state(collectible_id)
 	if changed:
-		_save_progress()
+		_save_dirty = true
 		collectible_viewed.emit(collectible_id)
 		state_changed.emit()
 	return true
@@ -1643,10 +1690,10 @@ func explain_exit_requirements() -> void:
 
 
 func get_objective_text() -> String:
-	if is_exit_unlocked(): return "Sala completada — atraviesa la puerta"
-	if get_clean_percent() == 0: return "Limpia la sala · TAB abre el árbol de mejoras"
-	if get_clean_percent() < 95: return "Objetivo: limpia al menos el 95 % · TAB mejoras"
-	return "Objetivo completado — dirígete a la salida"
+	if is_room_fully_clean(&"room_01"): return "Sala 1 limpia al 100 % — salida abierta"
+	if is_exit_unlocked(): return "Salida abierta — termina de limpiar o avanza"
+	if get_clean_percent() == 0: return "Limpia la sala al 100 % · TAB abre el diario"
+	return "Limpia la sala al 100 % · Salida al 95 %"
 
 
 func _apply_upgrades() -> void:
@@ -1775,13 +1822,16 @@ func _attract_with_vacuum(player: PlayerController, delta: float) -> void:
 		var distance := offset.length()
 		if distance > vacuum_reach or distance <= 0.001:
 			continue
-		if offset.normalized().dot(forward) < VACUUM_CONE_DOT:
+		# Aim from the eye, not the offset nozzle: a pulled object can pass
+		# behind the nozzle before reaching the player's capture sphere.
+		var view_offset: Vector3 = candidate.global_position - camera.global_position
+		if view_offset.length_squared() > 0.000001 and view_offset.normalized().dot(forward) < VACUUM_CONE_DOT:
 			continue
 		# Los asientos tienen colisiones completas y pueden tapar un objeto que está
 		# sobre o bajo ellos. Es basura accesible, así que no dejamos que esos asientos
 		# corten la succión; para el resto se conserva la comprobación contra paredes.
 		var seat_spawn := String(candidate.get_meta("spawn_zone", "")) in ["on_seat", "under_seat"]
-		if not seat_spawn and not _has_vacuum_line_of_sight(player, nozzle, candidate):
+		if not seat_spawn and not _has_vacuum_line_of_sight(player, camera.global_position, candidate):
 			continue
 		candidates.append(candidate)
 	candidates.sort_custom(func(a: Node3D, b: Node3D) -> bool: return nozzle.distance_squared_to(a.global_position) < nozzle.distance_squared_to(b.global_position))
@@ -1843,7 +1893,7 @@ func _activate_all_seeing_eye() -> bool:
 		+ UpgradeCatalog.get_ability_cooldown(branch, level)
 	)
 	_set_all_seeing_reveal(true, _all_seeing_room_id)
-	_save_progress()
+	_save_dirty = true
 	state_changed.emit()
 	return true
 
@@ -1922,7 +1972,7 @@ func _branch_value(branch_id: StringName) -> float:
 func _evaluate_room_completion() -> void:
 	if room_completed or not is_exit_unlocked(): return
 	room_completed = true
-	notification_requested.emit("¡Sala completada! La puerta de salida está abierta.")
+	notification_requested.emit("Salida de la Sala 1 desbloqueada. Puedes avanzar o terminar de limpiarla.")
 	_save_progress()
 	state_changed.emit()
 
@@ -2099,11 +2149,10 @@ func _update_trash_streaming() -> void:
 		var should_simulate: bool = distance_squared <= TRASH_SIMULATE_DISTANCE_SQUARED and (item.room_id == current_room or distance_squared <= 14.0 * 14.0)
 		if item.freeze == should_simulate:
 			item.freeze = not should_simulate
-		# The lobby already has its own 18 m visibility pass. Keep that pass
-		# authoritative; other zones use a slightly longer shared draw range.
+		# The lobby maintains its own visibility pass with the same draw range.
 		if item.room_id == &"lobby":
 			continue
-		var should_show: bool = (distance_squared <= TRASH_VISIBLE_DISTANCE_SQUARED and (item.room_id == current_room or distance_squared <= 10.0 * 10.0)) or (_all_seeing_active_remaining > 0.0 and item.room_id == _all_seeing_room_id)
+		var should_show: bool = distance_squared <= TRASH_VISIBLE_DISTANCE_SQUARED or item.room_id == current_room or (_all_seeing_active_remaining > 0.0 and item.room_id == _all_seeing_room_id)
 		if item.visible != should_show:
 			item.visible = should_show
 
@@ -2136,9 +2185,10 @@ func _keep_trash_above_floor_batch() -> void:
 		item.sleeping = true
 
 
-func _make_sack_non_blocking_for_player(sack: PhysicsBody3D) -> void:
+func _make_sack_non_blocking_for_player(sack_id: int) -> void:
+	var sack := instance_from_id(sack_id) as PhysicsBody3D
 	var player := get_tree().get_first_node_in_group("player") as PhysicsBody3D
-	if sack and player:
+	if is_instance_valid(sack) and player:
 		sack.add_collision_exception_with(player)
 		player.add_collision_exception_with(sack)
 
@@ -2193,14 +2243,44 @@ func _spawn_saved_sacks() -> void:
 		sack.contained_base_value = int(entry.get("base_value", 0))
 		sack.created_room_id = StringName(entry.get("created_room_id", "room_01"))
 		sack.delivered = bool(entry.get("delivered", false))
+		sack.freeze = true
 		sealed_bags.add_child(sack)
 		var p: Array = entry.get("position", [0.0, 0.4, 0.0])
 		sack.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
-		call_deferred("_make_sack_non_blocking_for_player", sack)
+		call_deferred("_make_sack_non_blocking_for_player", sack.get_instance_id())
+		call_deferred("_validate_restored_sack", sack)
 	_saved_sacks.clear()
 
 
-func _save_progress() -> void:
+func _validate_restored_sack(sack: SealedBag) -> void:
+	# Authored walls are built after this manager's _ready. Keep the restored
+	# sack still until physics knows them, then repair older embedded saves.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if not is_instance_valid(sack) or sack.is_carried() or sack.is_absorbing():
+		return
+	var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
+	if player == null:
+		return
+	var collision := sack.get_node("CollisionShape3D") as CollisionShape3D
+	var exclusions: Array[RID] = [sack.get_rid(), player.get_rid()]
+	# Lift the probe just above floor contact, which is a valid resting pose.
+	if not _is_sack_release_space_clear(player, collision.shape, collision.global_position + Vector3.UP * 0.04, exclusions):
+		var desired := Transform3D(Basis.IDENTITY, _find_safe_sack_position(player))
+		var safe := _resolve_safe_sack_release_transform(sack, desired)
+		if safe.is_empty():
+			await get_tree().create_timer(1.0).timeout
+			if is_inside_tree() and is_instance_valid(sack):
+				_validate_restored_sack(sack)
+			return
+		sack.global_transform = safe.transform
+		sack.created_room_id = _get_player_room_id()
+		_save_dirty = true
+	sack.freeze = false
+	sack.sleeping = false
+
+
+func _serialize_progress() -> String:
 	_save_dirty = false
 	_autosave_elapsed = 0.0
 	var sacks: Array[Dictionary] = []
@@ -2221,6 +2301,7 @@ func _save_progress() -> void:
 		"first_room_exit_seen": first_room_exit_seen,
 		"arcade_discovered": arcade_discovered,
 		"second_arcade_discovered": second_arcade_discovered,
+		"arcade_best_difficulty": arcade_best_difficulty,
 		"lobby_unlocked": lobby_unlocked,
 		"right_corridor_unlocked": right_corridor_unlocked,
 		"hammer_taken": hammer_taken,
@@ -2254,19 +2335,59 @@ func _save_progress() -> void:
 		"trash_bin_guidance_completed": trash_bin_guidance_completed,
 		"world_trash_collected": _sorted_ids(_collected_world_trash_ids),
 	}
-	var destination := _get_save_path()
-	var file := FileAccess.open(destination + ".tmp", FileAccess.WRITE)
-	if file == null:
-		_save_dirty = true
-		push_error("No se pudo guardar el progreso: %s" % FileAccess.get_open_error())
+	return JSON.stringify(data)
+
+
+func _queue_save_progress() -> void:
+	if _save_task_id != -1:
 		return
-	file.store_string(JSON.stringify(data))
-	file.flush()
-	file.close()
-	var error := DirAccess.rename_absolute(ProjectSettings.globalize_path(destination+".tmp"), ProjectSettings.globalize_path(destination))
+	# Snapshot on the main thread. The worker only receives immutable text and
+	# never reads nodes or live gameplay dictionaries.
+	var payload := _serialize_progress()
+	var destination := ProjectSettings.globalize_path(_get_save_path())
+	_save_task_result = {}
+	_save_task_id = WorkerThreadPool.add_task(_write_save_file.bind(destination, payload, _save_task_result), false, "Cinema autosave")
+
+
+func _finish_save_task(wait_for_completion: bool) -> void:
+	if _save_task_id == -1:
+		return
+	if not wait_for_completion and not WorkerThreadPool.is_task_completed(_save_task_id):
+		return
+	WorkerThreadPool.wait_for_task_completion(_save_task_id)
+	_save_task_id = -1
+	_check_save_result(_save_task_result)
+	_save_task_result = {}
+
+
+func _save_progress() -> void:
+	# Explicit save/exit boundaries remain synchronous. Join an older snapshot
+	# before replacing it so it can never overwrite newer progress afterwards.
+	_finish_save_task(true)
+	var result := {}
+	_write_save_file(ProjectSettings.globalize_path(_get_save_path()), _serialize_progress(), result)
+	_check_save_result(result)
+
+
+func _check_save_result(result: Dictionary) -> void:
+	var error := int(result.get("error", ERR_FILE_CANT_WRITE))
 	if error != OK:
 		_save_dirty = true
-		push_error("No se pudo confirmar el guardado: %s" % error_string(error))
+		push_error("No se pudo guardar el progreso: %s" % error_string(error))
+
+
+static func _write_save_file(destination: String, payload: String, result: Dictionary) -> void:
+	var file := FileAccess.open(destination + ".tmp", FileAccess.WRITE)
+	if file == null:
+		result["error"] = FileAccess.get_open_error()
+		return
+	file.store_string(payload)
+	file.flush()
+	var error := file.get_error()
+	file.close()
+	if error == OK:
+		error = DirAccess.rename_absolute(destination + ".tmp", destination)
+	result["error"] = error
 
 
 func _load_progress() -> void:
@@ -2286,6 +2407,12 @@ func _load_progress() -> void:
 			var backup_error := DirAccess.copy_absolute(ProjectSettings.globalize_path(save_path), ProjectSettings.globalize_path(backup_path))
 			if backup_error != OK:
 				push_warning("No se pudo crear la copia previa a la migración: %s" % error_string(backup_error))
+	if version < 15:
+		var arcade_backup_path := save_path + ".pre_arcade_objectives.bak"
+		if not FileAccess.file_exists(arcade_backup_path):
+			var arcade_backup_error := DirAccess.copy_absolute(ProjectSettings.globalize_path(save_path), ProjectSettings.globalize_path(arcade_backup_path))
+			if arcade_backup_error != OK:
+				push_warning("No se pudo crear la copia previa al cambio de recreativas: %s" % error_string(arcade_backup_error))
 	legacy_layout_pending = version < 14 or bool(parsed.get("legacy_layout_pending", false))
 	loaded_save = true
 	coins = int(parsed.get("coins", 0))
@@ -2332,6 +2459,27 @@ func _load_progress() -> void:
 		for collectible_id in parsed.get("collectibles_viewed", []):
 			_viewed_collectible_ids[String(collectible_id)] = true
 		last_selected_collectible_id = String(parsed.get("last_selected_collectible_id", ""))
+	if version >= 15:
+		var saved_arcade_results = parsed.get("arcade_best_difficulty", {})
+		if saved_arcade_results is Dictionary:
+			for arcade_id in [ARCADE_REEL_RESCUE, ARCADE_LAST_USHER]:
+				var best := int(saved_arcade_results.get(arcade_id, -1))
+				if best in [0, 1]:
+					arcade_best_difficulty[arcade_id] = best
+	else:
+		# Preserve old Normal/Difficult victories before retiring poster IDs.
+		for arcade_id in [ARCADE_REEL_RESCUE, ARCADE_LAST_USHER]:
+			var prefix := "arcade_reel_rescue" if arcade_id == ARCADE_REEL_RESCUE else "arcade_second_game"
+			if _found_collectible_ids.has(prefix + "_hard_poster"):
+				arcade_best_difficulty[arcade_id] = 1
+			elif _found_collectible_ids.has(prefix + "_normal_poster"):
+				arcade_best_difficulty[arcade_id] = 0
+		for old_id in ["arcade_reel_rescue_normal_poster", "arcade_reel_rescue_hard_poster", "arcade_second_game_normal_poster", "arcade_second_game_hard_poster"]:
+			_found_collectible_ids.erase(old_id)
+			_viewed_collectible_ids.erase(old_id)
+			if last_selected_collectible_id == old_id:
+				last_selected_collectible_id = ""
+		_save_dirty = true
 	if version >= 5:
 		ability_ready_at_unix = parsed.get("ability_ready_at_unix", {}).duplicate()
 	if version >= 6:
@@ -2400,7 +2548,7 @@ func _load_progress() -> void:
 
 
 func _check_monetary_objectives() -> void:
-	var completed := {"room_01_clean":room_completed, "documents_found":get_found_document_count() >= 12,
+	var completed := {"room_01_clean":is_room_fully_clean(&"room_01"), "documents_found":get_found_document_count() >= 12,
 		"collectibles_found":get_total_collectible_count() > 0 and get_found_collectible_count() >= get_total_collectible_count()}
 	for objective in get_cinema_objectives():
 		completed[String(objective.id)] = bool(objective.completed)
@@ -2440,6 +2588,7 @@ func sweep_with_broom() -> bool:
 
 
 func _exit_tree() -> void:
+	_finish_save_task(true)
 	if _save_dirty and is_instance_valid(sealed_bags):
 		_save_progress()
 
@@ -2447,6 +2596,7 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and is_node_ready():
 		stop_deposit()
+		_finish_save_task(true)
 		if _save_dirty: _save_progress()
 
 

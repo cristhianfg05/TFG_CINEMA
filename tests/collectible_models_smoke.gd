@@ -44,12 +44,14 @@ func _run() -> void:
 		_check(pickup.get_node_or_null("Glow") == null, "Legacy glow remains on %s" % collectible_id)
 		if model == null:
 			continue
-		_check(model.scale.is_equal_approx(Vector3.ONE), "Authored scale was changed on %s" % collectible_id)
+		var world_bounds := _model_world_bounds(model)
+		var longest_edge := maxf(world_bounds.size.x, maxf(world_bounds.size.y, world_bounds.size.z))
+		_check(longest_edge >= 0.22 and longest_edge <= 0.36, "Figure is not palm-sized: %s (%.3f m)" % [collectible_id, longest_edge])
 		_check(is_equal_approx(model.rotation_degrees.x, -90.0), "Figure is not lying down: %s" % collectible_id)
 		var floor_query := PhysicsRayQueryParameters3D.create(pickup.global_position + Vector3.UP * 3.0, pickup.global_position + Vector3.DOWN * 3.0, 1)
 		var floor_hit: Dictionary = main.get_world_3d().direct_space_state.intersect_ray(floor_query)
 		var floor_y := (floor_hit.get("position", Vector3.ZERO) as Vector3).y
-		var local_lowest := _model_lowest_world_y(model)
+		var local_lowest := world_bounds.position.y
 		print("COLLECTIBLE_PLACEMENT %s at=%s low=%.3f floor=%.3f hit=%s" % [collectible_id, str(pickup.global_position), local_lowest, floor_y, str(floor_hit.get("collider", "none"))])
 		_check(not floor_hit.is_empty(), "No supporting floor for %s" % collectible_id)
 		_check(local_lowest >= floor_y - 0.06 and local_lowest <= floor_y + 0.08, "Figure does not rest on floor: %s" % collectible_id)
@@ -89,16 +91,22 @@ func _run() -> void:
 		quit(1)
 
 
-func _model_lowest_world_y(model: Node3D) -> float:
-	var minimum := INF
+func _model_world_bounds(model: Node3D) -> AABB:
+	var bounds := AABB()
+	var first := true
 	for child in model.find_children("*", "MeshInstance3D", true, false):
 		var instance := child as MeshInstance3D
 		if instance.mesh == null:
 			continue
-		var bounds := instance.mesh.get_aabb()
+		var mesh_bounds := instance.mesh.get_aabb()
 		for corner in 8:
-			minimum = minf(minimum, instance.to_global(bounds.get_endpoint(corner)).y)
-	return minimum
+			var point := instance.to_global(mesh_bounds.get_endpoint(corner))
+			if first:
+				bounds = AABB(point, Vector3.ZERO)
+				first = false
+			else:
+				bounds = bounds.expand(point)
+	return bounds
 
 
 func _find_pickup(collectible_id: String) -> Node:

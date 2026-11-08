@@ -25,7 +25,7 @@ func _run() -> void:
 	]
 	await _capture("gameplay")
 	arcade._mode = ArcadeReelRescue.Mode.VICTORY
-	arcade._feedback = "CARTEL DESBLOQUEADO"
+	arcade._feedback = "RETO NORMAL SUPERADO"
 	await _capture("victory")
 	arcade._mode = ArcadeReelRescue.Mode.DEFEAT
 	arcade._feedback = "SE ACABÓ LA FUNCIÓN"

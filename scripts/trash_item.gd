@@ -184,6 +184,8 @@ func _animate_collection(weight: float) -> void:
 	if not is_instance_valid(_collector):
 		return
 	var collection_point := _collector.global_position + Vector3(0.0, 1.05, 0.0)
+	if _collector.has_method("get_collection_target_position"):
+		collection_point = _collector.get_collection_target_position()
 	global_position = _collection_start_position.lerp(collection_point, weight)
 	rotation = _collection_start_rotation + Vector3(0.0, weight * PI, weight * PI * 0.35)
 

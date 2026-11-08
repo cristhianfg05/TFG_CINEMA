@@ -80,9 +80,9 @@ recogibles y bobinas se dibujan en código porque son formas de 2–6 px.
 
 ## Progresión y pruebas
 
-Normal concede `arcade_second_game_normal_poster` (hueco 13); Difícil concede
-`arcade_second_game_hard_poster` (hueco 14), que completa «¡¿Otra consola
-más?!». `tests/arcade_last_usher_smoke.gd` comprueba integración con la
+Normal completa «¡¿Otra consola más?! — Normal»; Difícil completa ese objetivo
+y «¡¿Otra consola más?! — Difícil». No se conceden carteles ni otros
+coleccionables. `tests/arcade_last_usher_smoke.gd` comprueba integración con la
 máquina, desplazamiento, mejoras por cinta, disparos múltiples, dash bloqueado
 y desbloqueado, jefe, guardado y objetivo.
 `tests/arcade_last_usher_balance.gd` cubre 512 posiciones de aparición,

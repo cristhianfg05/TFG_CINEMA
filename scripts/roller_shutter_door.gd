@@ -33,6 +33,7 @@ var _slat_rest_heights: Array[float] = []
 var _motion_tween: Tween
 var _is_blocking := false
 var _is_animating := false
+var _debug_keep_open := false
 
 
 func _ready() -> void:
@@ -51,10 +52,17 @@ func open_door() -> void:
 
 
 func close_door() -> void:
-	if not is_open:
+	if _debug_keep_open or not is_open:
 		return
 	is_open = false
 	_animate_to(0.0)
+
+
+func debug_open_door() -> void:
+	# Progression adapters may request a close on every state change. Keep the
+	# debug override on the door, outside the persistent progression state.
+	_debug_keep_open = true
+	open_door()
 
 
 func get_clearance_height() -> float:

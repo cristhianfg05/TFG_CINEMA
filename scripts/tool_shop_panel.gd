@@ -245,6 +245,8 @@ func _refresh() -> void:
 	var affordable: bool = _manager.coins >= int(data.cost)
 	_name_label.text = String(data.title)
 	_description_label.text = String(data.description)
+	if _current_tool_id == &"vacuum" and _manager.owns_tool(&"broom"):
+		_description_label.text = String(data.description_with_broom)
 	_price_label.text = "%s MONEDAS" % _manager.format_money(int(data.cost))
 	_state_label.text = "COMPRADA" if owned else "" if affordable else "Monedas insuficientes"
 	_buy_button.text = "COMPRADA" if owned else "COMPRAR"

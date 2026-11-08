@@ -23,7 +23,7 @@
 [ext_resource type="AudioStream" path="res://assets/audio/ambience/room_radio_static_loop.wav" id="21_radio_static"]
 [ext_resource type="Script" path="res://scripts/cinema_room_audio_controller.gd" id="22_room_audio_controller"]
 [ext_resource type="Script" path="res://scripts/cinema_room_audio_system.gd" id="23_room_audio_system"]
-[ext_resource type="Script" path="res://scripts/cinema_movie_controller.gd" id="24_movie_controller"]
+[ext_resource type="Script" path="res://scripts/cinema_music_listening.gd" id="24_music_listening"]
 [ext_resource type="Script" path="res://scripts/cinema_seat_system.gd" id="25_seat_system"]
 [ext_resource type="Script" path="res://scripts/cinema_expansion_blockout.gd" id="26_expansion"]
 [ext_resource type="Script" path="res://scripts/cinema_new_auditorium.gd" id="27_auditorium"]
@@ -35,7 +35,7 @@ background_mode = 1
 background_color = Color(0.018, 0.02, 0.03, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.32, 0.36, 0.48, 1)
-ambient_light_energy = 0.8
+ambient_light_energy = 0.22
 reflected_light_source = 2
 
 [node name="Main" type="Node3D" unique_id=1122165484]
@@ -46,20 +46,20 @@ environment = SubResource("Environment_main")
 [node name="KeyLight" type="DirectionalLight3D" parent="." unique_id=1259337480]
 transform = Transform3D(0.88294756, 0.3845686, -0.26927784, 0, 0.57357645, 0.81915206, 0.46947157, -0.72326833, 0.50643796, 0, 0, 0)
 light_color = Color(1, 0.83, 0.69, 1)
-light_energy = 0.65
+light_energy = 0.08
 directional_shadow_max_distance = 40.0
 
 [node name="RearHouseLight" type="OmniLight3D" parent="." unique_id=1948046925]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.5, 7)
 light_color = Color(1, 0.72, 0.5, 1)
-light_energy = 2.2
+light_energy = 0.12
 omni_range = 16.0
 omni_attenuation = 0.7
 
 [node name="FrontHouseLight" type="OmniLight3D" parent="." unique_id=1913698336]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.5, -7)
 light_color = Color(0.52, 0.62, 1, 1)
-light_energy = 1.7
+light_energy = 0.12
 omni_range = 16.0
 omni_attenuation = 0.7
 
@@ -183,8 +183,7 @@ room_id = &"room_01"
 physical_room_path = NodePath("../../Room01Blockout")
 speaker_names = PackedStringArray("CinemaSpeakerLeft", "CinemaSpeakerRight")
 disabled_audio = ExtResource("21_radio_static")
-side_music = ExtResource("15_hxu8e")
-side_music_always_on = true
+enabled_music = ExtResource("15_hxu8e")
 
 [node name="Room02Audio" type="Node3D" parent="CinemaRoomAudioSystem"]
 script = ExtResource("22_room_audio_controller")
@@ -212,40 +211,8 @@ speaker_names = PackedStringArray("Room04CinemaSpeakerLeft", "Room04CinemaSpeake
 disabled_audio = ExtResource("21_radio_static")
 enabled_music = ExtResource("29_room_04_music_stream")
 
-[node name="CinemaMovieSystem" type="Node" parent="."]
-
-[node name="Room01Movie" type="Node3D" parent="CinemaMovieSystem"]
-script = ExtResource("24_movie_controller")
-room_id = &"room_01"
-movie_folder = "res://assets/pipeline/movies/room_1"
-clip_count = 3
-screen_path = NodePath("../../Room01Blockout/Screen")
-screen_size = Vector2(12, 5)
-audience_side = 1.0
-
-[node name="Room02Movie" type="Node3D" parent="CinemaMovieSystem"]
-script = ExtResource("24_movie_controller")
-room_id = &"room_02"
-movie_folder = "res://assets/movies/room_2"
-screen_path = NodePath("../../Room02Blockout/Room02Screen")
-screen_size = Vector2(14.2, 5.2)
-audience_side = -1.0
-
-[node name="Room03Movie" type="Node3D" parent="CinemaMovieSystem"]
-script = ExtResource("24_movie_controller")
-room_id = &"room_03"
-movie_folder = "res://assets/movies/room_3"
-screen_path = NodePath("../../Room03Blockout/Screen")
-screen_size = Vector2(14.2, 5.2)
-audience_side = -1.0
-
-[node name="Room04Movie" type="Node3D" parent="CinemaMovieSystem"]
-script = ExtResource("24_movie_controller")
-room_id = &"room_04"
-movie_folder = "res://assets/movies/room_4"
-screen_path = NodePath("../../Room04Blockout/Screen")
-screen_size = Vector2(12.2, 5.2)
-audience_side = 1.0
+[node name="CinemaMusicListening" type="Node" parent="."]
+script = ExtResource("24_music_listening")
 
 [node name="CinemaSeatSystem" type="Node" parent="."]
 script = ExtResource("25_seat_system")

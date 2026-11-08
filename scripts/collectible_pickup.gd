@@ -1,6 +1,9 @@
 class_name CollectiblePickup
 extends Area3D
 
+const CollectibleCatalog := preload("res://resources/collectibles/collectible_catalog.gd")
+const FIGURINE_LENGTH_METERS := 0.24
+
 @export var collectible_id := ""
 
 @onready var visual_root: Node3D = $VisualRoot
@@ -33,23 +36,68 @@ func _ready() -> void:
 	var model := model_scene.instantiate() as Node3D
 	model.name = "CollectibleModel"
 	visual_root.add_child(model)
-	# The imported figures are centred on their pivots and point up along Y.
-	# Lay them on their backs without changing the artist-authored scale.
+	# Only the world pickup is scaled. The collection preview keeps its own framing.
+	# The imported figures have different silhouettes, so normalise their longest
+	# edge instead of applying one scale to every GLB.
 	model.rotation_degrees.x = -90.0
-	model.position.y = -_lowest_visual_y(model) + 0.012
+	var size := _visual_bounds(model).size
+	var longest_edge := maxf(size.x, maxf(size.y, size.z))
+	if longest_edge > 0.001:
+		model.scale = Vector3.ONE * (FIGURINE_LENGTH_METERS / longest_edge)
+	model.position.y = -_visual_bounds(model).position.y + 0.012
+	if not manager.has_meta("figure_material_warmup"):
+		manager.set_meta("figure_material_warmup", true)
+		call_deferred("_prewarm_figures")
 
 
-func _lowest_visual_y(model: Node3D) -> float:
-	var minimum := INF
+func _prewarm_figures() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var viewport := SubViewport.new()
+	viewport.name = "FigureMaterialWarmup"
+	viewport.size = Vector2i(320, 128)
+	viewport.own_world_3d = true
+	viewport.msaa_3d = get_viewport().msaa_3d
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(viewport)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 3.0
+	camera.position = Vector3(0, 0, 8)
+	viewport.add_child(camera)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-35, -25, 0)
+	viewport.add_child(light)
+	for index in 10:
+		var definition := CollectibleCatalog.get_definition_by_number(index + 1)
+		var scene := definition.get("model_scene") as PackedScene
+		if scene == null:
+			continue
+		var copy := scene.instantiate() as Node3D
+		viewport.add_child(copy)
+		var bounds := _visual_bounds(copy)
+		copy.scale = Vector3.ONE * (0.55 / maxf(bounds.size.length(), 0.01))
+		copy.position = Vector3(float(index % 5) - 2.0, 0.5 - float(index / 5), 0) - bounds.get_center() * copy.scale.x
+	await RenderingServer.frame_post_draw
+	viewport.queue_free()
+
+
+func _visual_bounds(model: Node3D) -> AABB:
+	var bounds := AABB()
+	var first := true
 	for mesh_node in model.find_children("*", "MeshInstance3D", true, false):
 		var instance := mesh_node as MeshInstance3D
 		if instance.mesh == null:
 			continue
-		var bounds := instance.mesh.get_aabb()
+		var mesh_bounds := instance.mesh.get_aabb()
 		for corner in 8:
-			var local_point := visual_root.to_local(instance.to_global(bounds.get_endpoint(corner)))
-			minimum = minf(minimum, local_point.y)
-	return 0.0 if minimum == INF else minimum
+			var local_point := visual_root.to_local(instance.to_global(mesh_bounds.get_endpoint(corner)))
+			if first:
+				bounds = AABB(local_point, Vector3.ZERO)
+				first = false
+			else:
+				bounds = bounds.expand(local_point)
+	return bounds
 
 
 func get_interaction_prompt() -> String:
@@ -74,7 +122,11 @@ func collect() -> void:
 	set_focused(false)
 	collision_layer = 0
 	collision_mask = 0
-	queue_free()
+	hide()
+	process_mode = Node.PROCESS_MODE_DISABLED
+	remove_from_group("collectible_pickup")
+	# Freeing an imported figure during interaction stalls the renderer on
+	# first use. Keep this small inert node until the scene is unloaded.
 
 
 func _on_collectible_found(found_collectible_id: String) -> void:

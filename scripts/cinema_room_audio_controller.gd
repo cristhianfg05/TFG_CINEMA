@@ -149,6 +149,22 @@ func has_enabled_music() -> bool:
 	return enabled_music != null
 
 
+func get_music_loop_duration() -> float:
+	if _music_players.is_empty() or _music_players[0].stream == null:
+		return 0.0
+	var player := _music_players[0]
+	var duration := player.stream.get_length()
+	if player.stream is AudioStreamWAV:
+		var wav := player.stream as AudioStreamWAV
+		if wav.loop_mode != AudioStreamWAV.LOOP_DISABLED and wav.loop_end > wav.loop_begin and wav.mix_rate > 0:
+			duration = float(wav.loop_end - wav.loop_begin) / float(wav.mix_rate)
+	return duration / maxf(0.01, player.pitch_scale)
+
+
+func is_music_playing() -> bool:
+	return _activated and not _music_players.is_empty() and _music_players[0].playing
+
+
 func is_activated() -> bool:
 	return _activated
 
@@ -195,6 +211,12 @@ func _on_room_activated(activated_room_id: StringName) -> void:
 
 func _update_mix() -> void:
 	var static_audible := not static_only_inside_room or _player == null or _player.get_current_room_id() == room_id
+	# Godot's positional audio does not account for the walls between auditoriums.
+	# Keep the existing distance falloff in corridors, but isolate occupied rooms.
+	var in_other_auditorium := false
+	if _player != null:
+		var current_room := String(_player.get_current_room_id())
+		in_other_auditorium = current_room.begins_with("room_") and current_room != String(room_id)
 	for player in _static_players:
 		player.volume_db = lerpf(static_volume_db, -80.0, _mix) if static_audible else -80.0
 	for player in _music_players:
@@ -210,9 +232,9 @@ func _update_mix() -> void:
 				1.0
 			)
 		var target_db := lerpf(music_close_volume_db, music_far_volume_db, proximity)
-		player.volume_db = lerpf(-80.0, target_db, _mix)
+		player.volume_db = -80.0 if in_other_auditorium else lerpf(-80.0, target_db, _mix)
 	for player in _side_music_players:
-		player.volume_db = lerpf(-80.0, SIDE_MUSIC_VOLUME_DB, 1.0 if side_music_always_on else _mix)
+		player.volume_db = -80.0 if in_other_auditorium else lerpf(-80.0, SIDE_MUSIC_VOLUME_DB, 1.0 if side_music_always_on else _mix)
 
 
 func _on_side_static_timeout() -> void:

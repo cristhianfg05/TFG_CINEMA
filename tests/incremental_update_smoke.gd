@@ -63,6 +63,10 @@ func _run() -> void:
 	expect(manager.bag_capacity==220 and is_equal_approx(manager.get_deposit_interval(),.20),"Final bag/deposit cadence")
 	manager.room_completed = true
 	manager._check_monetary_objectives()
+	expect(not manager.claimed_objective_rewards.has("room_01_clean"), "The 95% exit must not pay the 100% cleaning objective")
+	manager.room_trash_remaining["room_01"] = 0
+	manager.remaining_trash = 0
+	manager._check_monetary_objectives()
 	var coins_after_objective := manager.coins
 	manager._check_monetary_objectives()
 	expect(manager.coins==coins_after_objective and manager.claimed_objective_rewards.has("room_01_clean"),"Objective reward is not exactly once")

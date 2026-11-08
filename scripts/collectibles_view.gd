@@ -1,5 +1,6 @@
 class_name CollectiblesView
 extends VBoxContainer
+const ArchiveChrome := preload("res://scripts/archive_menu_chrome.gd")
 
 const CollectibleCatalog := preload("res://resources/collectibles/collectible_catalog.gd")
 const POSTER_UI_SHADER := preload("res://shaders/cinema_collectible_poster.gdshader")
@@ -107,7 +108,7 @@ func _input(event: InputEvent) -> void:
 func _build_interface() -> void:
 	_header = Label.new()
 	_header.name = "CollectiblesHeader"
-	_header.text = "COLECCIONABLES ENCONTRADOS 0 / 14"
+	_header.text = "COLECCIONABLES ENCONTRADOS 0 / 10"
 	_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_header.add_theme_font_size_override("font_size", 31)
 	_header.add_theme_color_override("font_color", CREAM)
@@ -130,13 +131,13 @@ func _build_interface() -> void:
 	grid_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid_panel.size_flags_stretch_ratio = 0.5
-	grid_panel.add_theme_stylebox_override("panel", _style(Color("201b1e"), Color("614a32"), 8, 2, 12))
+	grid_panel.add_theme_stylebox_override("panel", _style(Color("181416"), Color("a77839"), 10, 2, 14))
 	content.add_child(grid_panel)
 	_grid = GridContainer.new()
 	_grid.name = "CollectibleGrid"
 	_grid.columns = 5
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_grid.add_theme_constant_override("h_separation", 9)
 	_grid.add_theme_constant_override("v_separation", 10)
 	grid_panel.add_child(_grid)
@@ -147,7 +148,7 @@ func _build_interface() -> void:
 	preview_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preview_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	preview_panel.size_flags_stretch_ratio = 0.5
-	preview_panel.add_theme_stylebox_override("panel", _style(Color("241b1e"), Color("87672f"), 8, 2, 14))
+	preview_panel.add_theme_stylebox_override("panel", _style(Color("24191c"), Color("a77839"), 10, 2, 14))
 	content.add_child(preview_panel)
 	var right_column := VBoxContainer.new()
 	right_column.add_theme_constant_override("separation", 10)
@@ -159,6 +160,7 @@ func _build_interface() -> void:
 	model_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	model_panel.size_flags_stretch_ratio = 0.70
 	model_panel.add_theme_stylebox_override("panel", _style(Color("121418"), Color("59452f"), 6, 1, 2))
+	model_panel.draw.connect(func(): ArchiveChrome.draw_corner_marks(model_panel, Rect2(Vector2(10, 10), model_panel.size - Vector2(20, 20)), GOLD))
 	right_column.add_child(model_panel)
 	_large_preview_host = Control.new()
 	_large_preview_host.name = "LargePreviewHost"
@@ -420,7 +422,7 @@ func _make_preview(definition: Dictionary, resolution: Vector2i, interactive: bo
 	var camera := Camera3D.new()
 	camera.name = "PreviewCamera"
 	camera.fov = 31.0
-	camera.look_at_from_position(Vector3(0, 0.22, 2.25), Vector3(0, 0.18, 0), Vector3.UP)
+	camera.look_at_from_position(Vector3(0, 0.22, 7.0 if interactive else 5.0), Vector3(0, 0.18, 0), Vector3.UP)
 	world_root.add_child(camera)
 	camera.current = true
 	return {"container": container, "viewport": viewport, "pivot": pivot, "camera": camera, "interactive": interactive}

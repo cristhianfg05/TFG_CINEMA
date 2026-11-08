@@ -24,6 +24,7 @@ const FEAR_WEB := preload("res://assets/models/source/room_4/Telaraña_Decoracio
 const FEAR_CURTAIN := preload("res://assets/models/source/room_4/CortinaRota_DecoracionMiedo.glb")
 const FEAR_SKULL := preload("res://assets/models/source/room_4/Calavera_DecoracionMiedo.glb")
 const FEAR_WITCH_SIGN := preload("res://assets/models/source/room_4/CartelCasa_DecoracionMiedo.glb")
+const CeilingPlafonGrid := preload("res://scripts/cinema_ceiling_plafon_grid.gd")
 const POSTER := preload("res://assets/models/source/general/cartelPeliculas.glb")
 const PosterMaterialScript := preload("res://scripts/cinema_poster_material.gd")
 const SeatScript := preload("res://scripts/cinema_seat_interactable.gd")
@@ -31,6 +32,7 @@ const RoomZoneScript := preload("res://scripts/room_zone.gd")
 const TRASH := preload("res://scenes/gameplay/trash_item.tscn")
 const SMALL := [preload("res://resources/trash/ticket.tres"), preload("res://resources/trash/napkin.tres"), preload("res://resources/trash/cup.tres"), preload("res://resources/trash/can.tres"), preload("res://resources/trash/straw.tres"), preload("res://resources/trash/popcorn.tres")]
 const LARGE := [preload("res://resources/trash/bottle.tres"), preload("res://resources/trash/bucket.tres")]
+const TRASH_STEP_COLLISION_LAYER := 4
 
 @export var room_id: StringName = &"room_03"
 
@@ -63,6 +65,7 @@ func _ready() -> void:
 	_manager = get_tree().get_first_node_in_group("gameplay_manager") as GameplayManager
 	_configure()
 	_build_shell()
+	CeilingPlafonGrid.add_to_room(self, _center_x, _width, _min_z, _max_z, room_id, room_id == &"room_04")
 	_build_rake_and_seats()
 	_build_fixtures()
 	_build_themed_decorations()
@@ -169,7 +172,7 @@ func _build_shell() -> void:
 		_solid("ScreenCurtain_%s" % side, Vector3(_center_x + side * (screen_width * 0.5 + 0.75), 3.5, _screen_z), Vector3(0.9, 5.7, 0.2), CURTAIN, false)
 	_solid("ScreenFrameTop", Vector3(_center_x, 6.29, _screen_z), Vector3(screen_width + 0.6, 0.28, 0.26), DARK, false)
 	_solid("ScreenFrameBottom", Vector3(_center_x, 0.91, _screen_z), Vector3(screen_width + 0.6, 0.28, 0.26), DARK, false)
-	_light("ScreenHouseLight", Vector3(_center_x, 4.4, _entry_z + (2.0 if room_id == &"room_03" else -2.0)), 1.65, 22.0)
+	_light("ScreenHouseLight", Vector3(_center_x, 4.4, _entry_z + (2.0 if room_id == &"room_03" else -2.0)), 0.12, 22.0)
 
 
 func _build_rake_and_seats() -> void:
@@ -208,6 +211,8 @@ func _build_rake_and_seats() -> void:
 			var z := 30.88 + step * 0.85 if room_id == &"room_03" else fear_step_start_z + toward_screen * (float(step) + 0.5) * fear_step_depth
 			var depth := 0.85 if room_id == &"room_03" else fear_step_depth
 			_solid("EntranceStep_%02d_%02d" % [aisle_index, step], Vector3(x, rise * 0.5, z), Vector3(width, rise, depth), _carpet, false)
+			if room_id == &"room_04":
+				_trash_step_collision("EntranceStepTrashCollision_%02d_%02d" % [aisle_index, step], Vector3(x, rise * 0.5, z), Vector3(width, rise, depth))
 			_solid("EntranceStepLight_%02d_%02d" % [aisle_index, step], Vector3(x, rise + 0.004, z + toward_screen * 0.40), Vector3(width * 0.84, 0.012, 0.045), STEP_LIGHT, false)
 		if room_id == &"room_03":
 			_ramp("EntranceRamp_%02d" % aisle_index, x, width, 30.455, _rear_row_z, 0.0, _rear_height)
@@ -359,7 +364,7 @@ func _hang(label: String, source: PackedScene, at: Vector3, scale_value: float, 
 
 
 func _lamp_glow(label: String, at: Vector3) -> void:
-	var lamp := _light(label, at, 0.26, 3.0)
+	var lamp := _light(label, at, 0.08, 3.0)
 	lamp.omni_attenuation = 1.35
 	lamp.shadow_enabled = false
 
@@ -430,7 +435,7 @@ func _build_trash_positions(large: bool) -> Array[Vector3]:
 		positions.append(_aisle_trash_position(i, aisle_count, 0.28))
 	for i in (24 if action else 32):
 		positions.append(_rear_trash_position(i, 0.28, false))
-	for i in (16 if action else 24):
+	for i in (16 if action else 48):
 		positions.append(_front_trash_position(i, 0.28, false))
 	return positions
 
@@ -444,6 +449,15 @@ func _row_height(index: int) -> float:
 
 
 func _aisle_trash_position(index: int, count: int, clearance: float) -> Vector3:
+	if room_id == &"room_04":
+		var aisle_index := index % _aisle_offsets.size()
+		var row := floori(float(index) / float(_aisle_offsets.size()))
+		var rows := ceili(float(count) / float(_aisle_offsets.size()))
+		var along := clampf((float(row) + 0.5 + _trash_jitter(index, 78.233) * 0.42) / float(rows), 0.01, 0.99)
+		var x_spread := 1.0 if aisle_index == 1 else 0.52
+		var x := _center_x + _aisle_offsets[aisle_index] + _trash_jitter(index, 37.719) * x_spread
+		var z := lerpf(_rear_row_z, _front_row_z, along)
+		return Vector3(x, lerpf(_rear_height, 0.0, along) + clearance, z)
 	var along := (float(index) + 0.5) / float(count)
 	var z := lerpf(_rear_row_z, _front_row_z, along)
 	var x := _center_x + _aisle_offsets[index % _aisle_offsets.size()] + 0.16 * sin(float(index) * 1.7)
@@ -451,19 +465,32 @@ func _aisle_trash_position(index: int, count: int, clearance: float) -> Vector3:
 
 
 func _rear_trash_position(index: int, clearance: float, large: bool) -> Vector3:
-	# This landing is level. X slots deliberately avoid all entrance ramps,
-	# including Room 4's center aisle, so nothing appears beneath the steps.
 	var slots := [-11.1, -8.4, -6.0, -2.0, 2.0, 6.0, 8.4, 11.1] if room_id == &"room_03" else [-6.1, -4.4, -3.0, -1.45, 1.45, 3.0, 4.4, 6.1]
 	var toward_screen := signf(_front_row_z - _rear_row_z)
-	var z := _entry_z + toward_screen * (2.2 + float(floori(float(index) / 8.0)) * 1.1 + (0.45 if large else 0.0))
+	# Room 4's landing ends at z=-11.75; keep anchors clear of the five steps.
+	var distance := 0.85 + float(floori(float(index) / 8.0)) * 0.42 if room_id == &"room_04" else 2.2 + float(floori(float(index) / 8.0)) * 1.1 + (0.45 if large else 0.0)
+	var z := _entry_z + toward_screen * distance
 	return Vector3(_center_x + float(slots[index % 8]), clearance, z)
 
 
 func _front_trash_position(index: int, clearance: float, large: bool) -> Vector3:
+	if room_id == &"room_04":
+		# Spread the front landing across six staggered depth bands instead of
+		# concentrating everything in three short rows near the first seats.
+		var slot := (index * 17 + (9 if large else 0)) % 48
+		var band := floori(float(slot) / 8.0)
+		var column := slot % 8
+		var x := _center_x - 6.3 + float(column) * 1.8 + _trash_jitter(index, 61.331) * 0.55
+		var z := _front_row_z - 1.0 - float(band) * 1.9 - _trash_jitter(index, 43.117) * 0.55
+		return Vector3(x, clearance, z)
 	var toward_screen := signf(_front_row_z - _rear_row_z)
 	var x := _center_x - 6.2 + float(index % 8) * 1.77
 	var z := _front_row_z + toward_screen * (3.0 + float(floori(float(index) / 8.0)) * 1.6 + (2.4 if large else 0.0))
 	return Vector3(x, clearance, z)
+
+
+func _trash_jitter(index: int, salt: float) -> float:
+	return fposmod(sin(float(index + 1) * salt) * 43758.5453, 1.0) * 2.0 - 1.0
 
 
 func _spawn_item(large: bool, index: int, at: Vector3) -> void:
@@ -504,6 +531,20 @@ func _ramp(label: String, x: float, width: float, rear_z: float, front_z: float,
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
 	body.add_child(visual)
+	add_child(body)
+
+
+func _trash_step_collision(label: String, at: Vector3, dimensions: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = label
+	body.position = at
+	body.collision_layer = TRASH_STEP_COLLISION_LAYER
+	body.collision_mask = 0
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	body.add_child(collision)
 	add_child(body)
 
 

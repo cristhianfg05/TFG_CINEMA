@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Cinema Cleaner"
-config/version="pec2-v0.1.0"
+config/version="0.2.0-alpha.1"
 run/main_scene="res://scenes/main/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 
@@ -21,6 +21,7 @@ default_bus_layout="res://default_bus_layout.tres"
 
 [autoload]
 
+UserSettings="*res://scripts/user_settings.gd"
 MCPRuntimeBridge="*res://addons/godot_mcp/services/mcp_runtime_bridge.gd"
 MCPInputBridge="*res://addons/godot_mcp/services/mcp_input_bridge.gd"
 MCPScreenshotBridge="*res://addons/godot_mcp/services/mcp_screenshot_bridge.gd"
@@ -114,7 +115,7 @@ seal_bag={
 }
 cycle_tool={
 "deadzone": 0.5,
-"events": [Object(InputEventKey,"physical_keycode":81)
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":16,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":81,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
 ]
 }
 debug_reset={

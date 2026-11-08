@@ -1,0 +1,20 @@
+{
+  "generator": "Built-in image_gen tool",
+  "date": "2026-11-08",
+  "style": "Faceted low-poly gold and cream with thick burgundy outlines, matching the existing golden upgrades.",
+  "assets": [
+    {
+      "id": "broom_speed",
+      "source": "exec-10d86b45-16e5-4514-885d-81bc7358dc05.png",
+      "project_path": "assets/pipeline/ui/upgrades/upgrade_broom_speed_gold_v1.png",
+      "prompt": "Use case: stylized-concept. Generate one square transparent PNG game upgrade icon for CinemaCleaner, La última sesión: BROOM SWEEP SPEED. A compact push broom with a short diagonal handle rising to the upper right, wide rectangular bristle head angled lower left, three chunky speed streaks behind the head and a single small lightning bolt. All shapes sculpted from warm gold with broad low-poly polygon facets: pale cream highlights, golden yellow faces, amber shaded faces, a very thick dark burgundy outline around each silhouette. Match a set of faceted golden hand/boot upgrade icons, humorous stylized clean low-poly, never photorealistic. Large simple readable silhouette, centered, occupies 82% of square. A small number of large bristle facets, no hair detail. No text, no letters, no numerals, no badge, no enclosing circle, no floor or drop shadow, no border around the canvas. Genuine alpha transparent background. Crisp edges. Intended to remain readable at 64px. 1024x1024."
+    },
+    {
+      "id": "broom_width",
+      "source": "exec-92d30b0d-25e3-43ab-b189-b0f9578b1419.png",
+      "project_path": "assets/pipeline/ui/upgrades/upgrade_broom_width_gold_v1.png",
+      "prompt": "Use case: stylized-concept. Generate one square transparent PNG game upgrade icon for CinemaCleaner, La última sesión: BROOM SWEEP WIDTH. A compact push broom with a short diagonal handle rising to the upper right, a clearly wide horizontal rectangular bristle head in the middle, and a large horizontal double-headed arrow underneath, expressing a wider sweeping area. All shapes sculpted from warm gold with broad low-poly polygon facets: pale cream highlights, golden yellow faces, amber shaded faces, a very thick dark burgundy outline around each silhouette. Match a set of faceted golden hand/boot upgrade icons, humorous stylized clean low-poly, never photorealistic. Large simple readable silhouette, centered, occupies 82% of square. A small number of large bristle facets, no hair detail. No text, no letters, no numerals, no badge, no enclosing circle, no floor or drop shadow, no border around the canvas. Genuine alpha transparent background. Crisp edges. Intended to remain readable at 64px. 1024x1024."
+    }
+  ],
+  "transparency": "Generated alpha preserved. No legacy artwork was replaced."
+}

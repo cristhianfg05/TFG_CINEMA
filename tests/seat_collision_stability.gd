@@ -37,6 +37,8 @@ func _run() -> void:
 		var visual := seat.get_child(0) as Node3D
 		_expect(visual != null and visual.name == variant_name and visual.scale.is_equal_approx(Vector3.ONE * 1.55), "A seat changed its established visual scale")
 		var collisions := seat.find_children("*", "CollisionShape3D", true, false)
+		# CinemaSeatInteraction is an Area3D, not part of the physical seat hull.
+		collisions = collisions.filter(func(node: Node) -> bool: return node.get_parent() is StaticBody3D)
 		var convex_count := 0
 		for collision_node in collisions:
 			var shape := (collision_node as CollisionShape3D).shape
@@ -105,5 +107,5 @@ func _finish() -> void:
 		print("SEAT_COLLISION_STABILITY_OK")
 		quit(0)
 	else:
-		print("SEAT_COLLISION_STABILITY_FAILED: %s" % _failures)
+		print("SEAT_COLLISION_STABILITY_FAILED: %s" % [_failures])
 		quit(1)

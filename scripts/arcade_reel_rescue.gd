@@ -3,8 +3,6 @@ extends CanvasLayer
 
 const HUD_FONT := preload("res://assets/fonts/PalaceHUD-Bold.ttf")
 const LOGICAL_SIZE := Vector2(320.0, 180.0)
-const NORMAL_POSTER_ID := "arcade_reel_rescue_normal_poster"
-const HARD_POSTER_ID := "arcade_reel_rescue_hard_poster"
 const ERROR_STREAM := preload("res://assets/audio/sfx/arcade/arcade_error_03.wav")
 const REPAIR_STREAM := preload("res://assets/audio/sfx/arcade/arcade_repair_03.wav")
 const SELECT_STREAM := preload("res://assets/audio/sfx/arcade/arcade_menu_soft_pim_03.wav")
@@ -342,12 +340,8 @@ func _finish_defeat(message: String) -> void:
 
 func _finish_victory() -> void:
 	_mode = Mode.VICTORY
-	var poster_id := NORMAL_POSTER_ID if _difficulty == 0 else HARD_POSTER_ID
-	if _manager and not _manager.is_collectible_found(poster_id):
-		_manager.collect_collectible(poster_id, null, "Cartel desbloqueado", "Pulsa Tab para verlo")
-		_feedback = "CARTEL DESBLOQUEADO"
-	else:
-		_feedback = "CARTEL YA OBTENIDO"
+	var improved: bool = _manager != null and _manager.record_arcade_victory(GameplayManager.ARCADE_REEL_RESCUE, _difficulty)
+	_feedback = ("RETO DIFÍCIL SUPERADO" if _difficulty == 1 else "RETO NORMAL SUPERADO") if improved else "RETO YA SUPERADO"
 
 
 func _duration() -> float:

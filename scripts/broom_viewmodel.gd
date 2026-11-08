@@ -1,7 +1,8 @@
 extends Control
 
 const SWEEP_DURATION := 0.46
-const REST_POSITION := Vector3(0.36, -0.72, -1.52)
+const REST_POSITION := Vector3(0.44, -0.84, -1.43)
+const VIEWMODEL_SCALE := 0.90
 const PUSH_OFFSET := Vector3(-0.035, -0.10, -0.60)
 
 var manager: Node
@@ -35,7 +36,7 @@ func _ready() -> void:
 	fill.light_energy = 0.7
 	viewport.add_child(fill)
 	pose = load("res://assets/pipeline/props/cinema_broom.glb").instantiate()
-	pose.scale = Vector3.ONE * 0.55
+	pose.scale = Vector3.ONE * VIEWMODEL_SCALE
 	camera.add_child(pose)
 	manager = get_tree().get_first_node_in_group("gameplay_manager")
 	if manager:
@@ -64,4 +65,4 @@ func _update_pose() -> void:
 	# The head stays low; the handle leans back towards the player. Push away
 	# along camera depth instead of swinging the entire broom sideways.
 	pose.position = REST_POSITION + PUSH_OFFSET * reach
-	pose.rotation_degrees = Vector3(24.0 - reach * 14.0, 8.0, -5.0 + reach * 3.0)
+	pose.rotation_degrees = Vector3(10.0 - reach * 8.0, 8.0, -5.0 + reach * 3.0)

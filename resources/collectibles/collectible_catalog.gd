@@ -1,7 +1,7 @@
 class_name CollectibleCatalog
 extends RefCounted
 
-const TOTAL_SLOTS := 14
+const TOTAL_SLOTS := 10
 const FIGURE_01 := preload("res://assets/models/source/collectibles/1.glb")
 const FIGURE_02 := preload("res://assets/models/source/collectibles/2.glb")
 const FIGURE_03 := preload("res://assets/models/source/collectibles/3.glb")
@@ -12,10 +12,6 @@ const FIGURE_07 := preload("res://assets/models/source/collectibles/7.glb")
 const FIGURE_08 := preload("res://assets/models/source/collectibles/8.glb")
 const FIGURE_09 := preload("res://assets/models/source/collectibles/9.glb")
 const FIGURE_10 := preload("res://assets/models/source/collectibles/10.glb")
-const SALA_1_POSTER := preload("res://assets/movies/room_1/Movie_Cartel.jpeg")
-const SALA_2_POSTER := preload("res://assets/movies/room_2/Movie_Cartel.jpeg")
-const SALA_3_POSTER := preload("res://assets/movies/room_3/Movie_Cartel.jpeg")
-const SALA_4_POSTER := preload("res://assets/movies/room_4/Movie_Cartel.jpeg")
 
 const DEFINITIONS: Array[Dictionary] = [
 	{
@@ -56,7 +52,7 @@ const DEFINITIONS: Array[Dictionary] = [
 		"id": "reina_refresco", "number": 5, "title": "Reina Refresco",
 		"location": "Vestíbulo, zona de la futura taquilla.",
 		"description": "Rival publicitaria de Palomito y autoproclamada soberana del vestíbulo. Exigía una corona, mucho hielo y el vaso más grande del expositor.",
-		"model_scene": FIGURE_05, "preview_scale": Vector3.ONE * 5.0, "preview_offset": Vector3(0, -0.20, 0),
+		"model_scene": FIGURE_05, "preview_scale": Vector3.ONE * 1.15, "preview_offset": Vector3(0, 0.16, 0),
 		"found": false, "viewed": false,
 	},
 	{
@@ -93,55 +89,6 @@ const DEFINITIONS: Array[Dictionary] = [
 		"description": "Una acomodadora sostiene una pequeña luz frente a una fila de butacas vacías. La pintura está mucho más cuidada que en las demás figuras. En la base hay dos iniciales grabadas a mano: E. R.",
 		"model_scene": FIGURE_10, "preview_scale": Vector3.ONE * 1.15, "preview_offset": Vector3(0, 0.16, 0),
 		"found": false, "viewed": false,
-	},
-	{
-		"id": "arcade_reel_rescue_normal_poster",
-		"number": 11,
-		"title": "Más allá del horizonte",
-		"location": "Recreativa del pasillo derecho — Rescata el carrete (Normal).",
-		"description": "Cartel obtenido superando el juego «Rescata el carrete» en Normal.",
-		"film_synopsis": "Un aventurero sigue un mapa entre montañas y ruinas para descubrir qué se esconde más allá del horizonte.",
-		"display_type": "poster",
-		"poster_texture": SALA_1_POSTER,
-		"found": false,
-		"viewed": false,
-	},
-	{
-		"id": "arcade_reel_rescue_hard_poster",
-		"number": 12,
-		"title": "Abril entre nosotros",
-		"location": "Recreativa del pasillo derecho — Rescata el carrete (Difícil).",
-		"description": "Cartel obtenido superando el juego «Rescata el carrete» en Difícil.",
-		"film_synopsis": "Un ramo de flores desmesurado convierte un encuentro bajo la lluvia en una historia de amor llena de pequeños equívocos.",
-		"display_type": "poster",
-		"poster_texture": SALA_2_POSTER,
-		"found": false,
-		"viewed": false,
-	},
-	# Segunda recreativa: conserva los IDs y huecos persistentes 13 y 14.
-	{
-		"id": "arcade_second_game_normal_poster",
-		"number": 13,
-		"title": "Última salida",
-		"location": "Recreativa del pasillo izquierdo — El último acomodador (Normal).",
-		"description": "Cartel obtenido superando el juego «El último acomodador» en Normal.",
-		"film_synopsis": "Entre explosiones y una persecución por carretera, un hombre busca la última salida antes de quedar atrapado en el túnel.",
-		"display_type": "poster",
-		"poster_texture": SALA_3_POSTER,
-		"found": false,
-		"viewed": false,
-	},
-	{
-		"id": "arcade_second_game_hard_poster",
-		"number": 14,
-		"title": "La puerta del fondo",
-		"location": "Recreativa del pasillo izquierdo — El último acomodador (Difícil).",
-		"description": "Cartel obtenido superando el juego «El último acomodador» en Difícil.",
-		"film_synopsis": "Una puerta que ayer no estaba al fondo del pasillo aparece de pronto en casa; tras ella aguarda un misterio cada vez más inquietante.",
-		"display_type": "poster",
-		"poster_texture": SALA_4_POSTER,
-		"found": false,
-		"viewed": false,
 	},
 ]
 

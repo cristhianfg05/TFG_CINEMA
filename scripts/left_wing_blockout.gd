@@ -22,6 +22,7 @@ const ARMCHAIR_SCENE := preload("res://assets/models/source/decoration/Sillón.g
 const POTATO_DISPLAY_SCENE := preload("res://assets/models/source/decoration/ExpositorPatatas.glb")
 const ENTRY_POSTER_SCENE := preload("res://assets/models/source/general/cartelPeliculas.glb")
 const PosterMaterialScript := preload("res://scripts/cinema_poster_material.gd")
+const CeilingPlafonGrid := preload("res://scripts/cinema_ceiling_plafon_grid.gd")
 const MANAGER_LEVER_BOX_SCENE := preload("res://scenes/props/manager_lever_box.tscn")
 const ToolDisplayScript := preload("res://scripts/tool_display.gd")
 const HAMMER_SCENE := preload("res://assets/pipeline/props/manager_mallet.glb")
@@ -270,20 +271,8 @@ func _build_lighting() -> void:
 	# -8.0 is the Room 3 doorway: a lamp there floated across the opening.
 	for light_x in [-1.0, 5.4]:
 		_add_wall_light(Vector3(light_x, 2.2, 24.82), 0.0)
-	var corridor_light := OmniLight3D.new()
-	corridor_light.name = "CorridorWarmLight"
-	corridor_light.position = Vector3(-1.0, 3.25, 20.0)
-	corridor_light.light_color = Color("ffc477")
-	corridor_light.light_energy = 1.25
-	corridor_light.omni_range = 12.5
-	add_child(corridor_light)
-	var office_light := OmniLight3D.new()
-	office_light.name = "OfficeWarmLight"
-	office_light.position = Vector3(-15.5, 3.15, 20.0)
-	office_light.light_color = Color("ffd29a")
-	office_light.light_energy = 1.05
-	office_light.omni_range = 7.0
-	add_child(office_light)
+	CeilingPlafonGrid.add_lit_line(self, "RightCorridorPlafons", Vector3(-0.5, WALL_HEIGHT, 20.18), 23.0, true)
+	CeilingPlafonGrid.add_lit_line(self, "ManagerOfficePlafon", Vector3(-15.5, WALL_HEIGHT, 20.0), 0.0, true)
 
 
 func _build_corridor_decorations() -> void:
@@ -376,12 +365,12 @@ func _build_office_contents() -> void:
 	add_child(lever_box)
 	var table_visual := TABLE_SCENE.instantiate() as Node3D
 	table_visual.name = "ManagerDeskModel"
-	table_visual.position = Vector3(-16.65, 0.0, 18.5)
+	table_visual.position = Vector3(-14.6, 0.0, 16.15)
 	table_visual.scale = Vector3(1.80, 0.80, 1.45)
 	add_child(table_visual)
 	var table_collision := StaticBody3D.new()
 	table_collision.name = "ManagerDeskCollision"
-	table_collision.position = Vector3(-16.65, 0.40, 18.5)
+	table_collision.position = Vector3(-14.6, 0.40, 16.15)
 	var table_shape_node := CollisionShape3D.new()
 	var table_shape := BoxShape3D.new()
 	table_shape.size = Vector3(1.64, 0.80, 1.32)
@@ -389,13 +378,13 @@ func _build_office_contents() -> void:
 	table_collision.add_child(table_shape_node)
 	add_child(table_collision)
 
-	_add_tool_display(&"hand_vacuum", VACUUM_SCENE, Vector3(-16.65, 0.82, 18.10), Vector3(0, 20, 0), Vector3(1.0, 0.55, 0.65))
-	_add_tool_display(&"broom", BROOM_SCENE, Vector3(-17.8, 0.04, 18.92), Vector3(0, 195, -8), Vector3(0.62, 1.35, 0.72))
+	_add_tool_display(&"hand_vacuum", VACUUM_SCENE, Vector3(-14.6, 0.82, 16.15), Vector3(0, 135, 0), Vector3(1.0, 0.55, 0.65))
+	_add_tool_display(&"broom", BROOM_SCENE, Vector3(-12.8, 0.04, 15.51), Vector3(-12, 0, 0), Vector3(0.62, 1.55, 0.72))
 	var hammer_pickup := Node3D.new()
 	hammer_pickup.name = "ManagerHammerPickup"
 	hammer_pickup.set_script(HammerPickupScript)
 	# Head on the floor, shaft diagonally resting against the office wall.
-	hammer_pickup.position = Vector3(-18.65, 1.02, 22.10)
+	hammer_pickup.position = Vector3(-17.75, 1.215, 24.55)
 	hammer_pickup.rotation_degrees = Vector3(24.0, 0.0, 225.0)
 	hammer_pickup.add_child(HAMMER_SCENE.instantiate())
 	var hammer_body := StaticBody3D.new()

@@ -54,6 +54,9 @@ var _gravity: float = 9.8
 var _camera_bob_time := 0.0
 var _camera_bob_offset := Vector3.ZERO
 var _camera_roll_degrees := 0.0
+var _invert_mouse_y := false
+var _camera_bob_strength := 1.0
+var _user_settings: Node
 var _is_crouching: bool = false
 var _respawn_transform: Transform3D
 var _capsule: CapsuleShape3D
@@ -92,6 +95,9 @@ func _ready() -> void:
 		_respawn_transform = respawn_point.global_transform
 		global_transform = _respawn_transform
 	interaction_raycast.add_exception(self)
+	# The seat movement hull encloses the cushion. Interaction uses world and
+	# pickup layers instead, so it reaches trash resting inside that hull.
+	interaction_raycast.set_collision_mask_value(4, false)
 	footstep_audio.stream = FOOTSTEP_CARPET_STREAM
 	# Only the rendered eye is interpolated; physics and mouse rotation stay immediate.
 	camera.top_level = true
@@ -99,6 +105,20 @@ func _ready() -> void:
 	interaction_raycast.top_level = true
 	reset_camera_interpolation()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_user_settings = get_node("/root/UserSettings")
+	_user_settings.changed.connect(_apply_user_settings)
+	_apply_user_settings()
+
+
+func _apply_user_settings() -> void:
+	mouse_sensitivity = float(_user_settings.get_value("sensitivity"))
+	_invert_mouse_y = bool(_user_settings.get_value("invert_y"))
+	var strength := float(_user_settings.get_value("camera_bob"))
+	if not is_equal_approx(strength, _camera_bob_strength):
+		_camera_bob_strength = strength
+		_camera_bob_offset = Vector3.ZERO
+		_camera_roll_degrees = 0.0
+	camera.fov = float(_user_settings.get_value("fov"))
 
 
 func _process(delta: float) -> void:
@@ -139,6 +159,8 @@ func _update_camera_motion(delta: float) -> void:
 			0.0
 		)
 		target_roll = sin(_camera_bob_time) * (0.75 if is_running else 0.35)
+	target_offset *= _camera_bob_strength
+	target_roll *= _camera_bob_strength
 	var blend := clampf(delta * camera_bob_smoothing, 0.0, 1.0)
 	_camera_bob_offset = _camera_bob_offset.lerp(target_offset, blend)
 	_camera_roll_degrees = lerpf(_camera_roll_degrees, target_roll, blend)
@@ -183,6 +205,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				hammer_controller.swing()
 				get_viewport().set_input_as_handled()
 				return
+	if event.is_action_pressed("collect_item") and not event.is_echo():
+		var vacuum_manager := get_tree().get_first_node_in_group("gameplay_manager")
 		if vacuum_manager and vacuum_manager.equipped_tool == "vacuum":
 			vacuum_manager.set_vacuum_trigger_held(true)
 			get_viewport().set_input_as_handled()
@@ -191,7 +215,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			vacuum_manager.sweep_with_broom()
 			get_viewport().set_input_as_handled()
 			return
-	elif event.is_action_released("primary_action"):
+	elif event.is_action_released("collect_item"):
 		var vacuum_manager := get_tree().get_first_node_in_group("gameplay_manager")
 		if vacuum_manager and vacuum_manager.has_method("set_vacuum_trigger_held"):
 			vacuum_manager.set_vacuum_trigger_held(false)
@@ -218,7 +242,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _apply_mouse_look(relative_motion: Vector2) -> void:
 	rotate_y(deg_to_rad(-relative_motion.x * mouse_sensitivity))
 	head.rotation.x = clampf(
-		head.rotation.x + deg_to_rad(-relative_motion.y * mouse_sensitivity),
+		head.rotation.x + deg_to_rad(relative_motion.y * mouse_sensitivity * (1.0 if _invert_mouse_y else -1.0)),
 		deg_to_rad(-pitch_limit_degrees),
 		deg_to_rad(pitch_limit_degrees)
 	)
@@ -247,6 +271,7 @@ func _physics_process(delta: float) -> void:
 	if is_sitting():
 		velocity = Vector3.ZERO
 		_is_sprinting = false
+		_update_sprint(delta, false)
 		_current_eye_position = head.global_position
 		interaction_raycast.global_transform = head.global_transform
 		interaction_prompt_changed.emit("" if is_seat_transitioning() else "[E] Levantarse")
@@ -443,7 +468,7 @@ func _update_interaction() -> void:
 		):
 			_focused_interactable.primary_interact(self)
 	interaction_prompt_changed.emit(prompt)
-	if manager and broom_equipped and Input.is_action_pressed("primary_action"):
+	if manager and broom_equipped and Input.is_action_pressed("collect_item"):
 		manager.sweep_with_broom()
 	if manager and is_cleaning_input_allowed() and Input.is_action_pressed("interact") and _focused_interactable != null and _focused_interactable.has_method("play_unit_deposit") and not carrying_sack:
 		manager.begin_deposit(_focused_interactable)
@@ -455,6 +480,11 @@ func is_cleaning_input_allowed() -> bool:
 
 func get_sack_carry_anchor() -> Node3D:
 	return $Head/Camera3D/SackCarryAnchor
+
+
+func get_collection_target_position() -> Vector3:
+	# Follow the rendered eye during crouching, stairs and sit/stand transitions.
+	return camera.global_transform * Vector3(0.12, -0.16, -0.32)
 
 
 func set_current_room_id(room_id: StringName) -> void:

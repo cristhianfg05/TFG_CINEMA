@@ -1,5 +1,11 @@
 # Cinema room audio system
 
+> Actualización del 6 de noviembre de 2026: la escena principal utiliza solo música,
+> sin proyección de vídeo. Las cuatro salas tienen tema asignado y las laterales
+> de la Sala 1 también esperan su palanca. Véase [CINEMA_MUSIC_ONLY.md](CINEMA_MUSIC_ONLY.md)
+> para el comportamiento vigente y los objetivos de escucha. Los detalles del
+> antiguo hook de película que figuran más abajo se conservan como historial.
+
 ## Current routing
 
 - `CinemaGlobalMusic` plays the former Room 1 theme from `assets/audio/music/music_room1_03.wav` on the Music bus at -34 dB. It starts after the stand-up intro and loops across the entire cinema.

@@ -25,13 +25,13 @@ func _run() -> void:
 	var second_machine = main.find_child("LeftCorridorArcade", true, false)
 	_expect(manager != null and arcade != null and machine != null, "Arcade dependencies are missing")
 	_expect(second_machine != null and machine.has_node("ObjectiveVisibility") and second_machine.has_node("ObjectiveVisibility"), "Both arcades need camera-discovery sensors")
-	_expect(manager.get_total_collectible_count() == 14, "Collection was not expanded to fourteen slots")
+	_expect(manager.get_total_collectible_count() == 10, "Only the ten figures should be collectibles")
 	var intro = get_first_node_in_group("game_intro")
 	if intro and intro.has_method("complete_immediately"):
 		intro.complete_immediately()
 	await process_frame
 	manager.first_room_exit_seen = true
-	_expect(_objective(manager, "arcade_found").is_empty() and _objective(manager, "arcade_second").is_empty(), "Arcade objectives appeared before the machines were seen")
+	_expect(_objective(manager, "arcade_normal").is_empty() and _objective(manager, "arcade_found").is_empty() and _objective(manager, "arcade_second_normal").is_empty() and _objective(manager, "arcade_second").is_empty(), "Arcade objectives appeared before the machines were seen")
 	_expect(machine.get_interaction_prompt().is_empty(), "Arcade can be used from too far away")
 	player.global_position = machine.global_position + Vector3(1.25, 0.1, 0.0)
 	_expect(machine.get_interaction_prompt() == "[E] Jugar a Rescata el carrete", "Arcade prompt is not exact")
@@ -39,7 +39,7 @@ func _run() -> void:
 	_expect(arcade.open_arcade(machine), "Arcade did not open")
 	if DisplayServer.get_name() != "headless":
 		_expect(Input.mouse_mode == Input.MOUSE_MODE_HIDDEN, "First arcade did not hide the cursor")
-	_expect(not bool(_objective(manager, "arcade_found").get("completed", true)), "Finding the first arcade must reveal, not complete, its objective")
+	_expect(not bool(_objective(manager, "arcade_normal").get("completed", true)) and not bool(_objective(manager, "arcade_found").get("completed", true)), "Finding the first arcade must reveal both objectives")
 	_expect(_objective(manager, "arcade_second").is_empty(), "The second arcade objective appeared before its machine was seen")
 	_expect(arcade.is_open() and paused, "Arcade did not lock the world")
 	arcade._mode = arcade.Mode.MENU
@@ -65,34 +65,30 @@ func _run() -> void:
 	arcade._repairs = 0
 	arcade._elapsed = arcade._duration()
 	arcade._update_run(0.01)
-	_expect(arcade._mode == arcade.Mode.DEFEAT, "Surviving the timer without enough film must not award the poster")
+	_expect(arcade._mode == arcade.Mode.DEFEAT, "Surviving the timer without enough film must not complete an objective")
 	arcade._start_run(0)
 	arcade._repairs = arcade._required_repairs()
 	arcade._elapsed = arcade._duration()
 	arcade._update_run(0.01)
-	_expect(manager.is_collectible_found("arcade_reel_rescue_normal_poster"), "Normal arcade victory did not persist its poster")
-	_expect(hud._objective_sound.playing and hud._objective_sound.process_mode == Node.PROCESS_MODE_ALWAYS and hud._objective_sound.stream.resource_path.ends_with("objective_piano_candidate_02.wav"), "Winning an arcade poster did not play the approved collectible piano during the paused minigame")
+	_expect(manager.get_arcade_best_difficulty(manager.ARCADE_REEL_RESCUE) == 0 and bool(_objective(manager, "arcade_normal").get("completed", false)), "Normal victory did not complete its objective")
+	_expect(manager.get_found_collectible_count() == 0, "Arcade victory granted a removed poster")
 	_expect(not bool(_objective(manager, "arcade_found").get("completed", true)), "Normal arcade victory completed a Difficult objective")
 	arcade._start_run(1)
 	_expect(arcade._duration() == 180.0 and arcade._required_repairs() == 50, "Difficult arcade duration or quota is wrong")
 	arcade._repairs = arcade._required_repairs()
 	arcade._elapsed = arcade._duration()
 	arcade._update_run(0.01)
-	_expect(manager.is_collectible_found("arcade_reel_rescue_hard_poster"), "Hard arcade victory did not persist its poster")
+	_expect(manager.get_arcade_best_difficulty(manager.ARCADE_REEL_RESCUE) == 1, "Hard victory was not persisted")
 	_expect(bool(_objective(manager, "arcade_found").get("completed", false)), "Difficult arcade victory did not complete the first objective")
-	var muted_arcade_completion := false
-	for objective_toast in hud._objective_queue:
-		if String(objective_toast.get("title", "")) == "¿Tienen consolas?" and bool(objective_toast.get("mute_sound", false)):
-			muted_arcade_completion = true
-	_expect(muted_arcade_completion, "The arcade prize and objective toast would play the piano twice")
+	_expect(manager.get_found_collectible_count() == 0, "Hard arcade victory granted a removed poster")
 	arcade.close_arcade()
 	_expect(not paused and not arcade.is_open(), "Arcade did not restore world pause state")
 	if DisplayServer.get_name() != "headless":
 		_expect(Input.mouse_mode == previous_mouse_mode, "First arcade did not restore the cursor mode")
 	manager.mark_second_arcade_discovered()
 	_expect(not bool(_objective(manager, "arcade_second").get("completed", true)), "Seeing the unimplemented second arcade must leave its objective pending")
-	_expect(manager.collect_collectible("arcade_second_game_hard_poster"), "Reserved Difficult reward for the second arcade is unavailable")
-	_expect(bool(_objective(manager, "arcade_second").get("completed", false)), "The second arcade objective is not wired to its future Difficult victory reward")
+	_expect(manager.record_arcade_victory(manager.ARCADE_LAST_USHER, 1), "Second arcade difficult victory was not recorded")
+	_expect(bool(_objective(manager, "arcade_second_normal").get("completed", false)) and bool(_objective(manager, "arcade_second").get("completed", false)), "Difficult victory did not complete both second arcade objectives")
 	main.queue_free()
 	await process_frame
 	if FileAccess.file_exists(SAVE_PATH):

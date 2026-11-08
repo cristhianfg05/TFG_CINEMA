@@ -42,6 +42,7 @@ const WALL_LIGHT_SCENE := preload("res://assets/models/source/room_1/LucesParede
 const WALL_GRILLE_SCENE := preload("res://assets/models/source/room_1/RejillaParedes.glb")
 const EXIT_LIGHT_SCENE := preload("res://assets/models/source/room_1/luzPuertaSuperiorSalida.glb")
 const EXIT_DOOR_SCENE := preload("res://scenes/gameplay/exit_door.tscn")
+const CeilingPlafonGrid := preload("res://scripts/cinema_ceiling_plafon_grid.gd")
 
 const MATERIALS := {
 	"carpet": preload("res://resources/materials/cinema_carpet.tres"),
@@ -60,6 +61,7 @@ var _seat_visual_index := 0
 
 func _ready() -> void:
 	_build_shell()
+	CeilingPlafonGrid.add_to_room(self, 0.0, ROOM_WIDTH, FRONT_Z, REAR_Z, &"room_01", true)
 	_build_screen_and_exit()
 	_build_raked_seating()
 	_build_room_one_props()
@@ -430,7 +432,7 @@ func _add_wall_glow(light_name: String, at_position: Vector3) -> void:
 	light.name = light_name
 	light.position = at_position
 	light.light_color = Color("ffd08a")
-	light.light_energy = 0.24
+	light.light_energy = 0.08
 	light.omni_range = 3.0
 	light.omni_attenuation = 1.35
 	light.shadow_enabled = false

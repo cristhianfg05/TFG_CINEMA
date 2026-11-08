@@ -26,7 +26,7 @@ func get_interaction_prompt() -> String:
 	var player := get_tree().get_first_node_in_group("player") as PlayerController
 	if not can_be_selected_from(player):
 		return ""
-	return "[E] Sentarse a ver la película"
+	return "[E] Sentarse a disfrutar de la música"
 
 
 func interact(player: Node) -> void:

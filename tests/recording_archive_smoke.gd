@@ -78,10 +78,10 @@ func _run() -> void:
 	menu.open_menu(&"recordings", "14")
 	_expect(menu._recording_narrator.text == "Mateo:", "Mateo's name was not revealed after 13")
 	menu.close_menu()
-	manager.collect_collectible("arcade_reel_rescue_normal_poster")
-	_expect(not manager.is_recording_found("09"), "Poster counted as Palace figure")
+	manager.record_arcade_victory(manager.ARCADE_REEL_RESCUE, 0)
+	_expect(not manager.is_recording_found("09"), "Arcade victory counted as Palace figure")
 	manager.collect_collectible("capitan_orbita")
-	_expect(manager.is_recording_found("09") and not manager.is_recording_found("10") and not manager.is_recording_found("17"), "Figure milestones counted posters or future figures")
+	_expect(manager.is_recording_found("09") and not manager.is_recording_found("10") and not manager.is_recording_found("17"), "Figure milestones counted arcade wins or future figures")
 	for room_id in manager.HAMMER_REQUIRED_AREAS:
 		manager.room_trash_remaining[String(room_id)] = 0
 	manager.state_changed.emit()

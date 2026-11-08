@@ -12,9 +12,16 @@ const RecordingCatalog := preload("res://resources/recordings/recording_catalog.
 const POPCORN_STAMP_ICON := preload("res://assets/ui/icons/popcorn_stamp.svg")
 const PointerTheme := preload("res://scripts/pointer_theme.gd")
 const CollectiblesViewClass := preload("res://scripts/collectibles_view.gd")
+const MenuUI := preload("res://scripts/menu_ui.gd")
+const ArchiveChrome := preload("res://scripts/archive_menu_chrome.gd")
 const DISCOVERY_NOTIFICATION_DURATION := 8.0
+const FeedbackWarmup := preload("res://scripts/ui_feedback_warmup.gd")
 const ICON_ROOT := "res://assets/ui/icons/upgrades/"
 const UPGRADE_ICON_ROOT := "res://assets/models/source/general/upgrade_icons/"
+const PIPELINE_UPGRADE_ICONS := {
+	"broom_speed": "res://assets/pipeline/ui/upgrades/upgrade_broom_speed_gold_v1.png",
+	"broom_width": "res://assets/pipeline/ui/upgrades/upgrade_broom_width_gold_v1.png",
+}
 const UPGRADE_ICON_FILES := {
 	"sprint": "upgrade_sprint_gold.png",
 	"quick_hands": "upgrade_agile_hands_gold.png",
@@ -32,7 +39,7 @@ const BURGUNDY := Color("42141d")
 const BURGUNDY_LIGHT := Color("71303a")
 const CHARCOAL := Color("17191d")
 const CHARCOAL_LIGHT := Color("292c31")
-const BLUE := Color("36536d")
+const MoneyRules := preload("res://resources/upgrades/incremental_rules.gd")
 const CREAM := Color("f3dfb0")
 const GOLD := Color("e4ae4f")
 const GOLD_BRIGHT := Color("f3c64e")
@@ -94,6 +101,11 @@ var _notification_active := false
 var _notification_generation := 0
 var _notification_tween: Tween
 var _paused_by_archive := false
+var _archive_chrome: Control
+var _shell_origin := Vector2.ZERO
+var _open_tween: Tween
+var _detail_icon: TextureRect
+var _detail_status: Label
 
 
 func _ready() -> void:
@@ -108,11 +120,15 @@ func _ready() -> void:
 		_collectibles_view.setup(_manager)
 	_refresh()
 	call_deferred("_prewarm_collection_tree")
+	FeedbackWarmup.prepare.call_deferred(self, _notification_panel)
 	PointerTheme.apply_menu_cursors()
 
 
 func _input(event: InputEvent) -> void:
 	if get_viewport().is_input_handled():
+		return
+	# Let Tab move keyboard focus inside the pause/settings menus.
+	if get_tree().paused and not is_open():
 		return
 	if _is_game_intro_active():
 		return
@@ -183,15 +199,19 @@ func open_menu(target_section: StringName = &"", target_item_id: String = "") ->
 		_selected_document_id = target_item_id
 	_overlay.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_set_hud_coins_above_menu(true)
 	_apply_section_pause()
 	_refresh(target_item_id)
-	_menu_shell.position.y = 105.0
+	_layout_archive()
+	if _open_tween and _open_tween.is_valid():
+		_open_tween.kill()
+	_menu_shell.position.y = _shell_origin.y + 36.0 * _menu_shell.scale.y
 	_menu_shell.modulate.a = 0.12
-	var tween := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tween.set_parallel(true)
-	tween.tween_property(_menu_shell, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.tween_property(_menu_shell, "modulate:a", 1.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_open_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_open_tween.set_parallel(true)
+	_open_tween.tween_property(_menu_shell, "position:y", _shell_origin.y, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_open_tween.tween_property(_menu_shell, "modulate:a", 1.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if _section in [&"abilities", &"objectives", &"recordings"]:
+		_section_bar.get_child([&"abilities", &"objectives", &"collectibles", &"documents", &"recordings"].find(_section)).grab_focus()
 
 
 func close_menu() -> void:
@@ -206,10 +226,10 @@ func close_menu() -> void:
 	_set_hud_coins_above_menu(false)
 
 
-func _set_hud_coins_above_menu(enabled: bool) -> void:
+func _set_hud_coins_above_menu(enabled: bool, archive_scale := 0.0) -> void:
 	var hud = get_tree().get_first_node_in_group("gameplay_hud")
 	if hud and hud.has_method("set_coin_overlay_above_menu"):
-		hud.set_coin_overlay_above_menu(enabled)
+		hud.set_coin_overlay_above_menu(enabled, archive_scale)
 
 
 func _is_game_intro_active() -> bool:
@@ -232,19 +252,27 @@ func _build_ui() -> void:
 
 	_menu_shell = Control.new()
 	_menu_shell.name = "MenuShell"
-	_menu_shell.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_menu_shell.size = Vector2(1920, 1080)
 	_menu_shell.mouse_filter = Control.MOUSE_FILTER_PASS
-	var palace_theme := Theme.new()
-	palace_theme.default_font = HUD_FONT
+	var palace_theme := MenuUI.theme()
+	for kind in ["VScrollBar", "HScrollBar"]:
+		palace_theme.set_stylebox("scroll", kind, _style(Color("21191b"), Color("4c3729"), 5, 1, 3))
+		palace_theme.set_stylebox("grabber", kind, _style(Color("906637"), Color("c79b52"), 5, 1, 3))
+		palace_theme.set_stylebox("grabber_highlight", kind, _style(GOLD, CREAM, 5, 1, 3))
+		palace_theme.set_stylebox("grabber_pressed", kind, _style(GOLD_BRIGHT, CREAM, 5, 1, 3))
 	_menu_shell.theme = palace_theme
 	_overlay.add_child(_menu_shell)
+	_archive_chrome = ArchiveChrome.new()
+	_archive_chrome.name = "ArchiveCover"
+	_archive_chrome.size = Vector2(1920, 1080)
+	_menu_shell.add_child(_archive_chrome)
 
 	var menu_title := Label.new()
 	menu_title.name = "MenuTitle"
 	menu_title.text = "MENÚ"
-	menu_title.position = Vector2(280, 99)
-	menu_title.size = Vector2(210, 62)
-	menu_title.add_theme_font_size_override("font_size", 48)
+	menu_title.position = Vector2(286, 145)
+	menu_title.size = Vector2(175, 50)
+	menu_title.add_theme_font_size_override("font_size", 42)
 	menu_title.add_theme_color_override("font_color", CREAM)
 	menu_title.add_theme_color_override("font_outline_color", Color("1c1012"))
 	menu_title.add_theme_constant_override("outline_size", 5)
@@ -254,16 +282,26 @@ func _build_ui() -> void:
 	_build_menu_frame()
 	_build_tab_footer()
 	_build_discovery_notification()
+	_overlay.resized.connect(_layout_archive)
+	_layout_archive()
+
+
+func _layout_archive() -> void:
+	var available := _overlay.size
+	var ratio := minf(available.x / 1920.0, available.y / 1080.0)
+	_shell_origin = (available - Vector2(1920, 1080) * ratio) * 0.5
+	_menu_shell.scale = Vector2.ONE * ratio
+	_menu_shell.position = _shell_origin
+	if is_open():
+		_set_hud_coins_above_menu(true, ratio)
 
 
 func _build_primary_sections() -> void:
 	_section_bar = HBoxContainer.new()
 	_section_bar.name = "PrimarySections"
-	_section_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	# Keep the first tab clear of the MENÚ title at x=280..490.
-	_section_bar.position = Vector2(-460, 100)
-	_section_bar.size = Vector2(1140, 60)
-	_section_bar.add_theme_constant_override("separation", 7)
+	_section_bar.position = Vector2(480, 132)
+	_section_bar.size = Vector2(1180, 64)
+	_section_bar.add_theme_constant_override("separation", 8)
 	_menu_shell.add_child(_section_bar)
 	var abilities_button := _make_primary_section("HABILIDADES", true)
 	abilities_button.name = "AbilitiesSection"
@@ -293,10 +331,12 @@ func _make_primary_section(title: String, selected: bool) -> Button:
 	button.text = title
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.custom_minimum_size.y = 60
+	button.clip_text = true
 	button.disabled = not selected
+	MenuUI.wire_focus(button)
 	PointerTheme.set_button_cursor(button)
 	button.add_theme_font_override("font", HUD_FONT)
-	button.add_theme_font_size_override("font_size", 23)
+	button.add_theme_font_size_override("font_size", 22)
 	button.add_theme_color_override("font_color", CHARCOAL if selected else MUTED)
 	button.add_theme_color_override("font_disabled_color", MUTED)
 	button.add_theme_stylebox_override("normal", _style(CREAM, GOLD, 7, 3))
@@ -337,17 +377,21 @@ func _configure_primary_section(
 	icon: Texture2D
 ) -> void:
 	var selected := available and _section == section_id
+	if selected:
+		_archive_chrome.selected_tab = [&"abilities", &"objectives", &"collectibles", &"documents", &"recordings"].find(section_id)
 	button.text = title
 	button.disabled = not available
 	button.icon = icon
 	button.expand_icon = true
-	button.add_theme_constant_override("icon_max_width", 31)
+	button.add_theme_constant_override("icon_max_width", 26)
 	button.add_theme_color_override("font_color", CHARCOAL if selected else CREAM)
 	button.add_theme_color_override("font_disabled_color", MUTED)
 	button.add_theme_stylebox_override("normal", _style(CREAM if selected else BURGUNDY, GOLD if selected else BURGUNDY_LIGHT, 7, 3 if selected else 2))
 	button.add_theme_stylebox_override("hover", _style(GOLD_BRIGHT, CREAM, 7, 3))
 	button.add_theme_stylebox_override("pressed", _style(GOLD, CREAM, 7, 3))
-	button.add_theme_stylebox_override("focus", _style(CREAM if selected else BURGUNDY_LIGHT, GOLD_BRIGHT, 7, 3))
+	button.add_theme_color_override("font_focus_color", CHARCOAL if selected else CREAM)
+	button.add_theme_color_override("font_hover_color", CHARCOAL)
+	button.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, GOLD_BRIGHT, 7, 2))
 	button.add_theme_stylebox_override("disabled", _style(Color("261f21"), Color("514347"), 7, 2))
 	PointerTheme.set_button_cursor(button)
 
@@ -355,12 +399,11 @@ func _configure_primary_section(
 func _build_menu_frame() -> void:
 	_frame = PanelContainer.new()
 	_frame.name = "UpgradeFrame"
-	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_frame.offset_left = 280
-	_frame.offset_top = 170
-	_frame.offset_right = -280
-	_frame.offset_bottom = -300
-	_frame.add_theme_stylebox_override("panel", _style(Color(0.055, 0.045, 0.046, 0.97), Color("87672f"), 11, 2, 18))
+	_frame.position = Vector2(244, 208)
+	_frame.size = Vector2(1432, 730)
+	var body_style := _style(Color.TRANSPARENT, Color.TRANSPARENT, 0, 0, 20)
+	body_style.content_margin_left = 76
+	_frame.add_theme_stylebox_override("panel", body_style)
 	_menu_shell.add_child(_frame)
 
 	_abilities_view = VBoxContainer.new()
@@ -395,6 +438,7 @@ func _build_menu_frame() -> void:
 	_tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tree_scroll.follow_focus = true
 	tree_column.add_child(_tree_scroll)
 	var vertical_scroll := _tree_scroll.get_v_scroll_bar()
 	vertical_scroll.custom_minimum_size.x = 18
@@ -407,6 +451,7 @@ func _build_menu_frame() -> void:
 	_tree_cache_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tree_cache_root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tree_cache_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tree_cache_root.add_theme_constant_override("margin_right", 24)
 	_tree_scroll.add_child(_tree_cache_root)
 	_tree_scroll_hint = Label.new()
 	_tree_scroll_hint.name = "ScrollHint"
@@ -428,69 +473,86 @@ func _build_detail_panel() -> PanelContainer:
 	var detail_panel := PanelContainer.new()
 	detail_panel.name = "UpgradeDetail"
 	detail_panel.custom_minimum_size.x = 430
-	detail_panel.add_theme_stylebox_override("panel", _style(Color("211d20"), Color("755c32"), 9, 2, 18))
+	detail_panel.add_theme_stylebox_override("panel", _style(Color("22191b"), Color("a77839"), 10, 2, 20))
 	var detail := VBoxContainer.new()
 	detail.add_theme_constant_override("separation", 12)
 	detail_panel.add_child(detail)
-	_detail_title = Label.new()
-	_detail_title.add_theme_font_size_override("font_size", 31)
-	_detail_title.add_theme_color_override("font_color", CREAM)
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 16)
+	detail.add_child(heading)
+	var icon_frame := PanelContainer.new()
+	icon_frame.add_theme_stylebox_override("panel", _style(Color("131113"), Color("6d4a2c"), 8, 1, 8))
+	heading.add_child(icon_frame)
+	_detail_icon = TextureRect.new()
+	_detail_icon.custom_minimum_size = Vector2(82, 82)
+	_detail_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_detail_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_frame.add_child(_detail_icon)
+	_detail_title = _detail_label(28, CREAM)
+	_detail_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_detail_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail.add_child(_detail_title)
-	var thin_line := ColorRect.new()
-	thin_line.custom_minimum_size.y = 1
-	thin_line.color = Color("a67c36")
-	detail.add_child(thin_line)
-	_detail_current = _detail_label(23, CREAM)
+	heading.add_child(_detail_title)
+	_detail_status = _detail_label(18, GOLD)
+	_detail_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail.add_child(_detail_status)
+	var line := HSeparator.new()
+	line.add_theme_stylebox_override("separator", _line_style(Color("78532e"), 1))
+	detail.add_child(line)
+	_detail_current = _detail_label(20, Color("bbac98"))
 	detail.add_child(_detail_current)
-	_detail_next = _detail_label(23, GOLD_BRIGHT)
+	_detail_next = _detail_label(22, GOLD_BRIGHT)
+	_detail_next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.add_child(_detail_next)
-	_detail_description = _detail_label(20, Color("d3c6b5"))
+	var description_scroll := ScrollContainer.new()
+	description_scroll.name = "UpgradeDescriptionScroll"
+	description_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	description_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	description_scroll.follow_focus = true
+	detail.add_child(description_scroll)
+	_detail_description = _detail_label(21, Color("d3c6b5"))
+	_detail_description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail.add_child(_detail_description)
-	var thick_line := ColorRect.new()
-	thick_line.custom_minimum_size.y = 3
-	thick_line.color = Color("a67c36")
-	detail.add_child(thick_line)
+	description_scroll.add_child(_detail_description)
+	var cost_panel := PanelContainer.new()
+	cost_panel.add_theme_stylebox_override("panel", _style(Color("161315"), Color("63472b"), 7, 1, 12))
+	detail.add_child(cost_panel)
 	var cost_row := HBoxContainer.new()
 	cost_row.name = "UpgradeCost"
-	cost_row.alignment = BoxContainer.ALIGNMENT_BEGIN
-	cost_row.custom_minimum_size.y = 52
 	cost_row.add_theme_constant_override("separation", 12)
-	detail.add_child(cost_row)
-	var cost_title := _detail_label(32, CREAM)
-	cost_title.text = "COSTE:"
-	cost_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	cost_panel.add_child(cost_row)
+	var cost_title := _detail_label(26, CREAM)
+	cost_title.text = "COSTE"
 	cost_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cost_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cost_row.add_child(cost_title)
 	var coin_icon := TextureRect.new()
 	coin_icon.name = "CoinIcon"
-	coin_icon.custom_minimum_size = Vector2(50, 50)
+	coin_icon.custom_minimum_size = Vector2(44, 44)
 	coin_icon.texture = COIN_ICON
 	coin_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	coin_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	cost_row.add_child(coin_icon)
-	_detail_cost = _detail_label(38, GOLD_BRIGHT)
+	_detail_cost = _detail_label(36, GOLD_BRIGHT)
 	_detail_cost.name = "CostValue"
 	_detail_cost.custom_minimum_size.x = 100
 	_detail_cost.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cost_row.add_child(_detail_cost)
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail.add_child(spacer)
 	_buy_button = Button.new()
 	_buy_button.name = "BuyUpgrade"
-	_buy_button.text = "COMPRAR"
-	_buy_button.custom_minimum_size.y = 64
-	_buy_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_buy_button.add_theme_font_size_override("font_size", 27)
+	_buy_button.custom_minimum_size.y = 60
+	_buy_button.add_theme_font_size_override("font_size", 23)
 	_buy_button.add_theme_color_override("font_color", Color("21140f"))
-	_buy_button.add_theme_color_override("font_disabled_color", Color("78706a"))
-	_buy_button.add_theme_stylebox_override("normal", _style(GOLD, Color("f6d783"), 7, 2, 10))
+	_buy_button.add_theme_color_override("font_focus_color", Color("21140f"))
+	_buy_button.add_theme_color_override("font_hover_color", Color("21140f"))
+	_buy_button.add_theme_color_override("font_disabled_color", Color("a39787"))
+	_buy_button.add_theme_stylebox_override("normal", _style(CREAM, GOLD, 7, 2, 10))
 	_buy_button.add_theme_stylebox_override("hover", _style(GOLD_BRIGHT, CREAM, 7, 3, 10))
-	_buy_button.add_theme_stylebox_override("pressed", _style(Color("c58f37"), CREAM, 7, 2, 10))
-	_buy_button.add_theme_stylebox_override("disabled", _style(Color("393438"), Color("514b4e"), 7, 2, 10))
+	_buy_button.add_theme_stylebox_override("pressed", _style(GOLD, CREAM, 7, 2, 10))
+	_buy_button.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, GOLD_BRIGHT, 7, 3, 10))
+	_buy_button.add_theme_stylebox_override("disabled", _style(Color("292225"), Color("554337"), 7, 1, 10))
 	_buy_button.pressed.connect(_purchase_selected)
+	MenuUI.wire_focus(_buy_button)
 	detail.add_child(_buy_button)
 	return detail_panel
 
@@ -530,8 +592,8 @@ func _refresh_objectives() -> void:
 	var clean_percent: float = _manager.get_clean_percent()
 	_objectives_list.add_child(_make_objective_row(
 		"LIMPIAR LA SALA 1",
-		"Completado" if _manager.room_completed else ("Progreso: %.2f %%" % clean_percent).replace(".", ","),
-		bool(_manager.room_completed), "Recompensa: 0,50 monedas"
+		"Completado" if _manager.is_room_fully_clean(&"room_01") else ("Progreso: %.2f %%" % clean_percent).replace(".", ","),
+		_manager.is_room_fully_clean(&"room_01"), "Recompensa: 0,50 monedas"
 	))
 	for objective in _manager.get_cinema_objectives():
 		_objectives_list.add_child(_make_objective_row(
@@ -1093,8 +1155,7 @@ func _refresh_document_row_states() -> void:
 func _build_tab_footer() -> void:
 	var footer := HBoxContainer.new()
 	footer.name = "TabHint"
-	footer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	footer.position = Vector2(280, -102)
+	footer.position = Vector2(280, 980)
 	footer.size = Vector2(410, 48)
 	footer.add_theme_constant_override("separation", 12)
 	_menu_shell.add_child(footer)
@@ -1183,6 +1244,7 @@ func _rebuild_tabs() -> void:
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.custom_minimum_size.y = 50
 			button.add_theme_font_override("font", HUD_FONT)
+			MenuUI.wire_focus(button)
 			button.pressed.connect(_select_category.bind(category))
 			_tab_bar.add_child(button)
 		var visual_signature := "%s|%s" % [locked, selected]
@@ -1195,8 +1257,11 @@ func _rebuild_tabs() -> void:
 		button.add_theme_font_size_override("font_size", 34 if locked else 25)
 		button.add_theme_color_override("font_color", CHARCOAL if selected else CREAM)
 		button.add_theme_color_override("font_disabled_color", MUTED)
-		button.add_theme_stylebox_override("normal", _style(GOLD if selected else BURGUNDY, GOLD_BRIGHT if selected else BURGUNDY_LIGHT, 5, 2, 8))
-		button.add_theme_stylebox_override("hover", _style(BURGUNDY_LIGHT, GOLD, 5, 2, 8))
+		button.add_theme_stylebox_override("normal", _style(CREAM if selected else BURGUNDY, GOLD_BRIGHT if selected else BURGUNDY_LIGHT, 5, 2, 8))
+		button.add_theme_color_override("font_hover_color", CHARCOAL)
+		button.add_theme_color_override("font_focus_color", CHARCOAL if selected else CREAM)
+		button.add_theme_stylebox_override("hover", _style(CREAM, GOLD, 5, 2, 8))
+		button.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, GOLD_BRIGHT, 5, 2, 8))
 		button.add_theme_stylebox_override("disabled", _style(Color("27272a"), Color("4c4b50"), 5, 2, 8))
 
 
@@ -1276,10 +1341,15 @@ func _refresh_tree_state(category: StringName) -> void:
 		var branch: Dictionary = _manager.get_upgrade_state(branch_id) if _manager else catalog_branch
 		var widgets: Dictionary = _branch_widgets[branch_id]
 		var current := int(branch.get("current_level", 0))
+		var panel := widgets.panel as PanelContainer
+		var selected := branch_id == _selected_branch
+		if bool(panel.get_meta("branch_selected", false)) != selected:
+			panel.set_meta("branch_selected", selected)
+			panel.add_theme_stylebox_override("panel", _style(Color("2a1b1d") if selected else Color("1e181b"), GOLD if selected else Color("60412c"), 8, 2 if selected else 1, 12))
 		var costs: Array = branch.costs
 		var connectors: Array = widgets.connectors
 		for connector_index in connectors.size():
-			(connectors[connector_index] as ColorRect).color = BLUE if current >= connector_index + 1 else Color("514b4d")
+			(connectors[connector_index] as ColorRect).color = GOLD if current >= connector_index + 1 else Color("514036")
 		var levels: Array = widgets.levels
 		for level_index in levels.size():
 			var level_button := (levels[level_index] as Dictionary).button as Button
@@ -1307,42 +1377,52 @@ func _make_branch_row(branch: Dictionary) -> Control:
 	if _manager:
 		branch = _manager.get_upgrade_state(StringName(branch.id))
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _style(Color("201b1e"), Color("4f3c31"), 7, 1, 12))
+	panel.name = "Branch_%s" % String(branch.id).to_pascal_case()
+	panel.add_theme_stylebox_override("panel", _style(Color("1e181b"), Color("60412c"), 8, 1, 12))
 	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = 130
+	row.custom_minimum_size.y = 124
 	row.add_theme_constant_override("separation", 14)
 	panel.add_child(row)
+	var icon_frame := PanelContainer.new()
+	icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_frame.add_theme_stylebox_override("panel", _style(Color("141114"), Color("4d3527"), 8, 1, 5))
+	row.add_child(icon_frame)
 	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(78, 78)
+	icon.custom_minimum_size = Vector2(64, 64)
 	icon.texture = _load_icon(String(branch.id), String(branch.icon))
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.modulate = CREAM
-	row.add_child(icon)
+	icon_frame.add_child(icon)
 	var info := Button.new()
 	info.flat = true
-	info.custom_minimum_size.x = 300
+	info.custom_minimum_size.x = 240
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	info.add_theme_stylebox_override("normal", _style(Color.TRANSPARENT, Color.TRANSPARENT, 4, 0, 0))
+	info.add_theme_stylebox_override("hover", _style(Color(0.7, 0.4, 0.2, 0.04), Color.TRANSPARENT, 4, 0, 0))
+	info.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, Color("906637"), 4, 1, 0))
 	info.pressed.connect(_select_branch.bind(StringName(branch.id)))
+	info.focus_entered.connect(_select_branch.bind(StringName(branch.id)))
+	MenuUI.wire_focus(info)
 	row.add_child(info)
 	var info_stack := VBoxContainer.new()
 	info_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	info_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	info_stack.add_theme_constant_override("separation", 5)
 	info_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_child(info_stack)
-	var title := Label.new()
+	var title := _detail_label(25, CREAM)
 	title.text = String(branch.title)
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", CREAM)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_stack.add_child(title)
-	var description := Label.new()
+	var description := _detail_label(18, Color("bfae9b"))
 	description.text = String(branch.description)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	description.add_theme_font_size_override("font_size", 20)
-	description.add_theme_color_override("font_color", Color("c8bbb0"))
+	description.max_lines_visible = 3
+	description.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	description.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_stack.add_child(description)
-
-	var current: int = int(branch.get("current_level", 0))
+	var current := int(branch.get("current_level", 0))
 	var costs: Array = branch.costs
 	var levels_row := HBoxContainer.new()
 	levels_row.name = "Levels"
@@ -1353,28 +1433,22 @@ func _make_branch_row(branch: Dictionary) -> Control:
 	var level_widgets: Array = []
 	for level_index in costs.size():
 		if level_index > 0:
-			var connector := _make_level_connector(BLUE if current >= level_index else Color("514b4d"))
+			var connector := _make_level_connector(GOLD if current >= level_index else Color("514036"))
 			levels_row.add_child(connector)
 			connectors.append(connector.get_child(0) as ColorRect)
 		var level_node := _make_level_node(branch, level_index, current, int(costs[level_index]))
 		levels_row.add_child(level_node)
-		level_widgets.append({
-			"button": level_node.get_node("Button") as Button,
-			"price": level_node.get_node("Price") as Label,
-		})
-	_branch_widgets[StringName(branch.id)] = {
-		"connectors": connectors,
-		"levels": level_widgets,
-	}
+		level_widgets.append({"button": level_node.get_node("Button") as Button, "price": level_node.get_node("Price") as Label})
+	_branch_widgets[StringName(branch.id)] = {"panel": panel, "connectors": connectors, "levels": level_widgets}
 	return panel
 
 
 func _make_level_connector(color: Color) -> CenterContainer:
 	var center := CenterContainer.new()
-	center.custom_minimum_size = Vector2(20, 3)
+	center.custom_minimum_size = Vector2(12, 3)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var line := ColorRect.new()
-	line.custom_minimum_size = Vector2(20, 3)
+	line.custom_minimum_size = Vector2(12, 3)
 	line.color = color
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(line)
@@ -1383,12 +1457,14 @@ func _make_level_connector(color: Color) -> CenterContainer:
 
 func _make_level_node(branch: Dictionary, level_index: int, current: int, cost: int) -> Control:
 	var stack := VBoxContainer.new()
-	stack.custom_minimum_size.x = 74
+	stack.custom_minimum_size.x = 54
 	stack.alignment = BoxContainer.ALIGNMENT_CENTER
 	var button := Button.new()
 	button.name = "Button"
-	button.custom_minimum_size = Vector2(74, 74)
-	button.add_theme_font_size_override("font_size", 27)
+	button.custom_minimum_size = Vector2(54, 50)
+	button.add_theme_font_size_override("font_size", 23)
+	MenuUI.wire_focus(button)
+	button.focus_entered.connect(_select_level.bind(StringName(branch.id), level_index + 1))
 	button.pressed.connect(_select_level.bind(StringName(branch.id), level_index + 1))
 	stack.add_child(button)
 	var price := Label.new()
@@ -1402,68 +1478,76 @@ func _make_level_node(branch: Dictionary, level_index: int, current: int, cost: 
 
 func _configure_level_widget(widget: Dictionary, branch: Dictionary, level_index: int, current: int, cost: int) -> void:
 	var level := level_index + 1
-	var owned: bool = current >= level
-	var is_next: bool = current + 1 == level
-	var affordable: bool = is_next and _manager != null and int(_manager.coins) >= cost
-	var selected: bool = StringName(branch.id) == _selected_branch and _selected_level == level
-	var locked: bool = not owned and not is_next
+	var owned := current >= level
+	var is_next := current + 1 == level
+	var affordable := is_next and _manager != null and int(_manager.coins) >= cost
+	var selected := StringName(branch.id) == _selected_branch and _selected_level == level
 	var button := widget.button as Button
 	var price := widget.price as Label
 	button.set_meta("upgrade_selected", selected)
 	button.text = _roman(level)
-	button.disabled = locked
+	# Every level can be inspected. Purchasing remains strictly sequential.
+	button.disabled = false
 	PointerTheme.set_button_cursor(button)
-	var fill := BLUE if owned else GOLD if affordable else BURGUNDY if is_next else CHARCOAL_LIGHT
-	var border := GOLD_BRIGHT if selected else Color("89acc8") if owned else Color("7f5f2e") if is_next else Color("4d4c50")
-	var text_color := Color.WHITE if owned else CHARCOAL if affordable else CREAM if is_next else MUTED
-	button.add_theme_color_override("font_color", text_color)
-	button.add_theme_color_override("font_disabled_color", MUTED)
-	button.add_theme_stylebox_override("normal", _style(fill, border, 5, 4 if selected else 2, 4))
-	button.add_theme_stylebox_override("hover", _style(fill.lightened(0.10), GOLD_BRIGHT, 5, 4, 4))
-	button.add_theme_stylebox_override("disabled", _style(CHARCOAL_LIGHT, border, 5, 2, 4))
-	price.text = "✓" if owned else _manager.format_money(cost) if is_next else "—"
-	price.add_theme_color_override("font_color", Color("8fb4d3") if owned else GOLD if is_next else Color("686568"))
+	var fill := Color("4a3321") if owned else CREAM if affordable else BURGUNDY if is_next else Color("242024")
+	var border := GOLD_BRIGHT if selected else Color("99713c") if owned else Color("92602e") if is_next else Color("51433d")
+	var ink := CHARCOAL if affordable else CREAM if owned or is_next else MUTED
+	button.add_theme_color_override("font_color", ink)
+	button.add_theme_color_override("font_focus_color", ink)
+	button.add_theme_color_override("font_hover_color", ink)
+	button.add_theme_stylebox_override("normal", _style(fill, border, 6, 3 if selected else 1, 4))
+	button.add_theme_stylebox_override("hover", _style(fill.lightened(0.08), GOLD_BRIGHT, 6, 2, 4))
+	button.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, GOLD_BRIGHT, 6, 2, 4))
+	price.text = "✓" if owned else _money(cost)
+	price.add_theme_color_override("font_color", GOLD if owned or is_next else Color("8c7b6a"))
+	button.tooltip_text = "%s %s · %s" % [branch.title, _roman(level), "Adquirida" if owned else _money(cost) + " monedas"]
 
 
 func _update_detail() -> void:
 	var branch: Dictionary = _manager.get_upgrade_state(_selected_branch) if _manager else UpgradeCatalog.get_branch(_selected_branch)
 	if branch.is_empty():
 		_detail_title.text = "SELECCIONA UNA MEJORA"
-		_detail_current.text = ""
-		_detail_next.text = ""
-		_detail_description.text = ""
-		_detail_cost.text = "—"
 		_buy_button.disabled = true
-		PointerTheme.set_button_cursor(_buy_button)
 		return
 	var current: int = _manager.get_upgrade_level(_selected_branch) if _manager else 0
 	var costs: Array = branch.costs
-	var next_level := mini(current + 1, costs.size())
-	var shown_level := clampi(_selected_level, 1, costs.size())
-	_detail_title.text = "%s %s" % [String(branch.title).to_upper(), _roman(shown_level)]
-	_detail_current.text = "NIVEL ACTUAL: %s" % (_roman(current) if current > 0 else "BASE")
-	if current >= costs.size():
-		_detail_next.text = "SIGUIENTE NIVEL: COMPLETADO"
-		_detail_description.text = "%s\nValor final: %s" % [branch.description, _format_value(branch, UpgradeCatalog.get_value(branch, current))]
-		_detail_cost.text = "—"
-		_buy_button.text = "COMPLETADO"
-		_buy_button.disabled = true
-		PointerTheme.set_button_cursor(_buy_button)
-		return
-	_detail_next.text = "SIGUIENTE NIVEL: %s" % _roman(next_level)
-	var current_value := UpgradeCatalog.get_value(branch, current)
-	var next_value := UpgradeCatalog.get_value(branch, next_level)
-	_detail_description.text = "%s\n\n%s  →  %s" % [branch.description, _format_value(branch, current_value), _format_value(branch, next_value)]
+	var shown := clampi(_selected_level, 1, costs.size())
+	var owned := shown <= current
+	var is_next := shown == current + 1
+	_detail_icon.texture = _load_icon(String(branch.id), String(branch.icon))
+	_detail_title.text = "%s %s" % [String(branch.title).to_upper(), _roman(shown)]
+	_detail_current.text = "NIVEL ACTUAL: %s / %s" % [_roman(current) if current > 0 else "BASE", _roman(costs.size())]
+	_detail_next.text = "EFECTO DEL NIVEL %s" % _roman(shown)
+	var before := UpgradeCatalog.get_value(branch, shown - 1)
+	var after := UpgradeCatalog.get_value(branch, shown)
+	_detail_description.text = "%s\n\n%s  →  %s" % [branch.description, _format_value(branch, before), _format_value(branch, after)]
 	if String(branch.id) == "sprint":
-		_detail_description.text += "\nDuración: %s s" % _format_number(UpgradeCatalog.get_secondary_value(branch, next_level))
-		_detail_description.text += "\nRecarga completa: %s s" % _format_number(UpgradeCatalog.get_sprint_recharge_time(branch, next_level))
+		_detail_description.text += "\nDuración: %s s" % _format_number(UpgradeCatalog.get_secondary_value(branch, shown))
+		_detail_description.text += "\nRecarga completa: %s s" % _format_number(UpgradeCatalog.get_sprint_recharge_time(branch, shown))
 	if branch.has("cooldowns"):
-		_detail_description.text += "\nDuración: %s s" % _format_number(next_value)
-		_detail_description.text += "\nCooldown: %s" % _format_duration(UpgradeCatalog.get_ability_cooldown(branch, next_level))
-	_detail_cost.text = _manager.format_money(int(costs[current]))
-	_buy_button.text = "COMPRAR"
-	_buy_button.disabled = _manager == null or not _manager.can_purchase_upgrade(_selected_branch)
+		_detail_description.text += "\nDuración: %s s" % _format_number(after)
+		_detail_description.text += "\nRecarga: %s" % _format_duration(UpgradeCatalog.get_ability_cooldown(branch, shown))
+	_detail_cost.text = "—" if owned else _money(int(costs[shown - 1]))
+	_buy_button.disabled = true
+	if owned:
+		_detail_status.text = "RAMA COMPLETADA" if current == costs.size() else "MEJORA ADQUIRIDA"
+		_buy_button.text = "ADQUIRIDA"
+	elif not is_next:
+		_detail_status.text = "COMPRA ANTES EL NIVEL %s" % _roman(shown - 1)
+		_buy_button.text = "NIVEL ANTERIOR NECESARIO"
+	elif _manager != null and _manager.can_purchase_upgrade(_selected_branch):
+		_detail_status.text = "DISPONIBLE PARA COMPRAR"
+		_buy_button.text = "COMPRAR NIVEL %s" % _roman(shown)
+		_buy_button.disabled = false
+	else:
+		var missing := maxi(0, int(costs[shown - 1]) - (int(_manager.coins) if _manager else 0))
+		_detail_status.text = "TE FALTAN %s MONEDAS" % _money(missing)
+		_buy_button.text = "MONEDAS INSUFICIENTES"
 	PointerTheme.set_button_cursor(_buy_button)
+
+
+func _money(cents: int) -> String:
+	return MoneyRules.money(cents)
 
 
 func _select_category(category: StringName) -> void:
@@ -1501,7 +1585,9 @@ func _next_level_for(branch_id: StringName) -> int:
 
 
 func _purchase_selected() -> void:
-	if _manager and _manager.purchase_upgrade(_selected_branch):
+	if _manager == null or _selected_level != _manager.get_upgrade_level(_selected_branch) + 1:
+		return
+	if _manager.purchase_upgrade(_selected_branch):
 		_selected_level = _next_level_for(_selected_branch)
 		_refresh()
 
@@ -1537,6 +1623,8 @@ func _format_duration(seconds: float) -> String:
 
 
 func _load_icon(branch_id: String, fallback_icon_name: String = "") -> Texture2D:
+	if PIPELINE_UPGRADE_ICONS.has(branch_id):
+		return load(PIPELINE_UPGRADE_ICONS[branch_id]) as Texture2D
 	if UPGRADE_ICON_FILES.has(branch_id):
 		return load(UPGRADE_ICON_ROOT + String(UPGRADE_ICON_FILES[branch_id])) as Texture2D
 	var fallback := fallback_icon_name if not fallback_icon_name.is_empty() else branch_id

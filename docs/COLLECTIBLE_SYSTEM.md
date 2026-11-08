@@ -10,7 +10,7 @@
 
 ## Contenido actual
 
-Las diez figuras tienen identidad, texto y modelo GLB definitivo en `assets/models/source/collectibles/1.glb` … `10.glb`. El menú conserva los huecos desconocidos hasta descubrirlas; los cuatro carteles de recreativa siguen ocupando los números 11–14.
+Las diez figuras tienen identidad, texto y modelo GLB definitivo en `assets/models/source/collectibles/1.glb` … `10.glb`. El menú conserva los huecos desconocidos hasta descubrirlas. Las recreativas completan objetivos y no conceden coleccionables.
 
 | Nº | Figura | Situación física |
 | --- | --- | --- |

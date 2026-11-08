@@ -9,8 +9,8 @@ las reglas y controles antes de comenzar la partida.
 
 La interfaz se dibuja en una resolución lógica de 320×180, escalada por entero,
 y usa un alfabeto bitmap propio para evitar el suavizado de la fuente del HUD
-principal. Los cuatro carteles coleccionables usan las imágenes originales de
-`assets/movies/room_1` a `room_4`.
+principal. Las victorias se registran como objetivos; las recreativas no
+desbloquean carteles coleccionables.
 
 ## Partida renovada
 
@@ -28,27 +28,23 @@ acto detiene brevemente la cinta para no tapar una ventana de reparación.
 Normal dura 2:30, exige 36 fotogramas y empieza con 8 vidas. Difícil dura 3:00,
 exige 50 fotogramas y empieza con 7 vidas. Ambas suman 5:30 si se ganan a la
 primera; los reintentos amplían naturalmente esa duración. Sobrevivir sin
-alcanzar la cuota no da el cartel.
+alcanzar la cuota no completa el objetivo.
 El HUD solo muestra el total recuperado, sin indicar la cuota de victoria.
 La velocidad de la cinta ahora va de 41 a 48,5 px/s en Normal y de 50 a
 60,5 px/s en Difícil; los intervalos de aparición disminuyen por acto de
 2,15 a 1,79 s y de 1,85 a 1,46 s, respectivamente.
 
-## Recompensas persistentes
+## Progreso persistente
 
-- `arcade_reel_rescue_normal_poster` — hueco 11, Sala 1, dificultad Normal.
-- `arcade_reel_rescue_hard_poster` — hueco 12, Sala 2, dificultad Difícil.
-- `arcade_second_game_normal_poster` — hueco 13, El último acomodador (Normal).
-- `arcade_second_game_hard_poster` — hueco 14, El último acomodador (Difícil).
-
-Los cuatro muestran su cartel original, cómo se obtienen y una breve sinopsis
-en `resources/collectibles/collectible_catalog.gd`. Los IDs, números y datos de
-guardado se mantienen. La implementación de la segunda recreativa se documenta
-en `docs/ARCADE_LAST_USHER.md`.
+`GameplayManager` guarda la mayor dificultad superada en cada máquina.
+Normal completa el objetivo Normal; Difícil completa Normal y Difícil, incluso
+si se juega directamente en ese modo. Los diez coleccionables son solo figuras.
+Al cargar un guardado anterior, los antiguos carteles obtenidos se convierten
+en victorias equivalentes y se crea una copia del guardado previo.
 
 ## Objetivos de las dos recreativas
 
-Un sensor en cada mueble comprueba que su centro aparece en la cámara y que un raycast no encuentra una pared delante. Al ver la primera recreativa aparece «¿Tienen consolas?»; solo se completa al ganar `Rescata el carrete` en Difícil, que otorga `arcade_reel_rescue_hard_poster`. Ganar en Normal no lo completa. Al ver la segunda aparece «¡¿Otra consola más?!»; solo se completa al ganar `El último acomodador` en Difícil y recibir `arcade_second_game_hard_poster`. El descubrimiento de ambas se guarda por separado.
+Un sensor en cada mueble comprueba que su centro aparece en la cámara y que un raycast no encuentra una pared delante. Al ver la primera recreativa aparecen «¿Tienen consolas? — Normal» y «¿Tienen consolas? — Difícil». La segunda presenta «¡¿Otra consola más?! — Normal» y «¡¿Otra consola más?! — Difícil». El descubrimiento de ambas se guarda por separado.
 
 `tests/arcade_smoke.gd` valida revelación, controles básicos, cuota, victoria
 Normal/Difícil. `tests/arcade_gameplay_simulation.gd` simula
@@ -57,4 +53,4 @@ balance; `tests/arcade_visual_capture.gd` captura menú, instrucciones y partida
 `tests/arcade_visibility_smoke.gd` comprueba el encuadre real de ambas máquinas.
 
 La máquina del pasillo izquierdo reutiliza `ArcadeMachine` y comparte el gestor
-de guardado y coleccionables, sin alterar la lógica de esta primera partida.
+de guardado y objetivos, sin alterar la lógica de esta primera partida.

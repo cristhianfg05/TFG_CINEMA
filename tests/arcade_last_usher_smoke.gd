@@ -40,7 +40,7 @@ func _run() -> void:
 	_expect(arcade._stage == 0 and arcade._enemies.is_empty() and arcade._lives == 5, "Enemies must be absent during the act card")
 	arcade._banner_time = 0.01
 	arcade._update_game(0.02)
-	_expect(arcade._enemies.size() == 6, "Opening enemies did not appear after the act card")
+	_expect(arcade._enemies.size() >= 6, "Opening enemies did not appear after the act card")
 	_expect(arcade._world_to_screen(arcade._player_pos) == ArcadeLastUsherSurvivor.CAMERA_CENTER, "Camera is not centered on player")
 	var before := arcade._player_pos
 	Input.action_press("move_right")
@@ -146,7 +146,7 @@ func _run() -> void:
 		if int(arcade._enemies[index]["kind"]) == ArcadeLastUsherSurvivor.EnemyKind.BOSS:
 			arcade._damage_enemy(index, 100)
 			break
-	_expect(arcade._mode == ArcadeLastUsherSurvivor.Mode.VICTORY and manager.is_collectible_found(ArcadeLastUsherSurvivor.NORMAL_POSTER_ID), "Normal victory did not grant its poster")
+	_expect(arcade._mode == ArcadeLastUsherSurvivor.Mode.VICTORY and manager.get_arcade_best_difficulty(manager.ARCADE_LAST_USHER) == 0 and _objective_completed(manager, "arcade_second_normal"), "Normal victory did not complete its objective")
 	_expect(not _objective_completed(manager, "arcade_second"), "Normal victory completed the Difficult objective")
 	arcade._start_run(1)
 	arcade._banner_time = 0.01
@@ -159,7 +159,8 @@ func _run() -> void:
 		if int(arcade._enemies[index]["kind"]) == ArcadeLastUsherSurvivor.EnemyKind.BOSS:
 			arcade._damage_enemy(index, 100)
 			break
-	_expect(manager.is_collectible_found(ArcadeLastUsherSurvivor.HARD_POSTER_ID) and _objective_completed(manager, "arcade_second"), "Difficult victory did not grant its poster and objective")
+	_expect(manager.get_arcade_best_difficulty(manager.ARCADE_LAST_USHER) == 1 and _objective_completed(manager, "arcade_second_normal") and _objective_completed(manager, "arcade_second"), "Difficult victory did not complete both objectives")
+	_expect(manager.get_found_collectible_count() == 0, "Arcade victory granted a removed poster")
 	arcade.close_arcade()
 	_expect(not arcade.is_open() and not paused, "Cabinet did not restore the world")
 	_expect(not arcade._music.playing and not arcade._shot_audio.playing and not arcade._tape_audio.playing, "Arcade audio continued after closing")

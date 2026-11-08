@@ -38,10 +38,38 @@ func _ready() -> void:
 	if manager.is_document_found(document_id):
 		_collected = true
 		queue_free()
+		return
+	if not manager.has_meta("document_focus_warmup"):
+		manager.set_meta("document_focus_warmup", true)
+		call_deferred("_prewarm_focus")
 
 
 func get_interaction_prompt() -> String:
 	return "" if _collected else "E — Recoger documento"
+
+
+func _prewarm_focus() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var viewport := SubViewport.new()
+	viewport.name = "DocumentFocusWarmup"
+	viewport.size = Vector2i(96, 96)
+	viewport.own_world_3d = true
+	viewport.msaa_3d = get_viewport().msaa_3d
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(viewport)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 1.0
+	viewport.add_child(camera)
+	camera.position = Vector3(0, 0.8, 0.6)
+	camera.look_at(Vector3.ZERO)
+	var copy := paper.duplicate(0) as Node3D
+	viewport.add_child(copy)
+	for mesh in copy.find_children("*", "MeshInstance3D", true, false):
+		mesh.material_overlay = _highlight_material
+	await RenderingServer.frame_post_draw
+	viewport.queue_free()
 
 
 func interact(_player: Node) -> void:
@@ -63,7 +91,12 @@ func collect() -> void:
 	set_focused(false)
 	collision_layer = 0
 	collision_mask = 0
-	queue_free()
+	hide()
+	process_mode = Node.PROCESS_MODE_DISABLED
+	remove_from_group("document_pickup")
+	# Releasing the first highlighted mesh/material can stall the renderer.
+	# Keep these few inert nodes until scene teardown; collected documents have
+	# no rendering, interaction or processing cost during play.
 
 
 func _on_document_found(found_document_id: String) -> void:

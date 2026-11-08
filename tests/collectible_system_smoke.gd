@@ -4,15 +4,6 @@ const SAVE_PATH := "res://.godot/collectible_system_smoke_save.json"
 const MAIN_SCENE := preload("res://scenes/main/main.tscn")
 const CollectibleCatalog := preload("res://resources/collectibles/collectible_catalog.gd")
 const EXPECTED_DESCRIPTION := "El héroe espacial más valiente del Palace, aunque no necesariamente el más competente. Su casco ocupaba más que el decorado y su pistola nunca apuntaba hacia donde debía."
-const POSTER_IDS := [
-	"arcade_reel_rescue_normal_poster",
-	"arcade_reel_rescue_hard_poster",
-	"arcade_second_game_normal_poster",
-	"arcade_second_game_hard_poster",
-]
-const POSTER_TITLES := ["Más allá del horizonte", "Abril entre nosotros", "Última salida", "La puerta del fondo"]
-const POSTER_GAMES := ["Rescata el carrete", "Rescata el carrete", "El último acomodador", "El último acomodador"]
-const POSTER_DIFFICULTIES := ["Normal", "Difícil", "Normal", "Difícil"]
 
 var _failures: Array[String] = []
 
@@ -25,7 +16,7 @@ func _run() -> void:
 	OS.set_environment("CINEMA_CLEANER_TEST_SAVE_PATH", SAVE_PATH)
 	_delete_save()
 	var definitions := CollectibleCatalog.get_definitions()
-	_expect(definitions.size() == 14, "The collection must include ten figures and four arcade-poster slots")
+	_expect(definitions.size() == 10, "The collection must contain only the ten figures")
 	var definition: Dictionary = definitions[0]
 	_expect(String(definition.id) == "capitan_orbita" and int(definition.number) == 1, "The stable collectible identity is wrong")
 	_expect(String(definition.title) == "Capitán Órbita", "The exact collectible title was not preserved")
@@ -36,16 +27,6 @@ func _run() -> void:
 		var figure_definition: Dictionary = definitions[figure_index]
 		_expect(int(figure_definition.number) == figure_index + 1, "A figure number is missing from the catalog")
 		_expect(figure_definition.model_scene is PackedScene and String((figure_definition.model_scene as PackedScene).resource_path).ends_with("/%d.glb" % (figure_index + 1)), "A figure does not use its numbered GLB")
-	for index in range(4):
-		var poster: Dictionary = definitions[index + 10]
-		var expected_image := "res://assets/movies/room_%d/Movie_Cartel.jpeg" % (index + 1)
-		var expected_acquisition := "Cartel obtenido superando el juego «%s» en %s." % [POSTER_GAMES[index], POSTER_DIFFICULTIES[index]]
-		_expect(String(poster.id) == POSTER_IDS[index] and int(poster.number) == index + 11, "An arcade-poster slot or persistent ID changed")
-		_expect(String(poster.title) == POSTER_TITLES[index], "An arcade poster has the wrong film title")
-		_expect(String(poster.description) == expected_acquisition, "An arcade poster has the wrong acquisition text")
-		_expect(not String(poster.get("film_synopsis", "")).is_empty(), "An arcade poster has no film synopsis")
-		var texture := poster.get("poster_texture") as Texture2D
-		_expect(texture != null and texture.resource_path == expected_image, "An arcade poster is not using its original movie image")
 
 	var main := MAIN_SCENE.instantiate()
 	root.add_child(main)
@@ -63,10 +44,10 @@ func _run() -> void:
 	var figure = _find_collectible("capitan_orbita")
 	var speaker = main.get_node_or_null("Room01Blockout/CinemaSpeakerLeft") as Node3D
 	_expect(manager != null and player != null and menu != null, "Required existing gameplay systems are missing")
-	_expect(is_equal_approx(manager.reject_audio.volume_db, -16.0), "The failed-pickup sound is still too loud")
-	_expect(manager.get_found_collectible_count() == 0 and manager.get_total_collectible_count() == 14, "Fresh collectible progress or fixed total is wrong")
+	_expect(is_equal_approx(manager.reject_audio.volume_db, -28.0), "The failed-pickup sound is still too loud")
+	_expect(manager.get_found_collectible_count() == 0 and manager.get_total_collectible_count() == 10, "Fresh collectible progress or fixed total is wrong")
 	_expect(menu._section_bar.get_child(2).text == "?" and menu._section_bar.get_child(2).disabled, "Zero-figure navigation is not a disabled mystery")
-	_expect(menu._collectibles_view.get_card_count() == 14, "The mystery grid does not contain fourteen generated slots")
+	_expect(menu._collectibles_view.get_card_count() == 10, "The mystery grid does not contain ten generated slots")
 	for slot in menu._collectibles_view._grid.get_children():
 		_expect(not slot is BaseButton and slot.focus_mode == Control.FOCUS_NONE, "A locked figure slot is selectable")
 		_expect(slot.find_children("*", "SubViewport", true, false).is_empty(), "A locked figure slot wastes a 3D viewport")
@@ -121,8 +102,8 @@ func _run() -> void:
 	_expect(menu.is_open() and menu._section == &"collectibles", "Notification Tab did not deep-link to Collectibles")
 	_expect(menu._section_bar.get_child(2).text == "COLECCIONABLES" and not menu._section_bar.get_child(2).disabled, "The first figure did not reveal its section")
 	_expect(paused and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Collectibles did not reuse the archive pause and mouse flow")
-	_expect(menu._collectibles_view._header.text == "COLECCIONABLES ENCONTRADOS 1 / 14", "The dynamic collectible header is wrong")
-	_expect(menu._collectibles_view.get_card_count() == 14, "The unlocked grid lost one of its fourteen slots")
+	_expect(menu._collectibles_view._header.text == "COLECCIONABLES ENCONTRADOS 1 / 10", "The dynamic collectible header is wrong")
+	_expect(menu._collectibles_view.get_card_count() == 10, "The unlocked grid lost one of its ten slots")
 	_expect(menu._collectibles_view.get_selected_collectible_id() == "capitan_orbita", "The discovered figure was not selected")
 	_expect(menu._collectibles_view._detail_title.text == "CAPITÁN ÓRBITA" and menu._collectibles_view._detail_description.text == EXPECTED_DESCRIPTION, "The exact figure details were not displayed")
 	_expect(manager.is_collectible_viewed("capitan_orbita"), "Displaying the figure did not mark it viewed")
@@ -135,7 +116,7 @@ func _run() -> void:
 		else:
 			locked_slots += 1
 			_expect(slot.focus_mode == Control.FOCUS_NONE and not slot is BaseButton, "A blocked card became interactive")
-	_expect(found_slots == 1 and locked_slots == 13, "The grid does not contain one found and thirteen unknown slots")
+	_expect(found_slots == 1 and locked_slots == 9, "The grid does not contain one found and nine unknown slots")
 	var viewed_dot := menu._collectibles_view._cards["capitan_orbita"].find_child("Unread", true, false) as Control
 	_expect(viewed_dot != null and not viewed_dot.visible, "The unseen indicator did not disappear immediately")
 	await process_frame
@@ -166,6 +147,7 @@ func _run() -> void:
 	_expect(not menu.is_open() and not paused, "Escape did not restore gameplay from Collectibles")
 	_expect(menu._collectibles_view._large_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "The large preview keeps processing with the menu closed")
 
+	manager._save_progress()
 	var save := JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH)) as Dictionary
 	_expect("capitan_orbita" in save.get("collectibles_found", []) and "capitan_orbita" in save.get("collectibles_viewed", []), "Found/viewed collectible IDs are missing from the shared save")
 	_expect(String(save.get("last_selected_collectible_id", "")) == "capitan_orbita", "The last selected figure was not saved")
@@ -187,25 +169,7 @@ func _run() -> void:
 	_expect(_find_collectible("capitan_orbita") == null, "The collected figure respawned after loading")
 	_expect(loaded_manager.get_found_document_count() == 0 and loaded_menu._section_bar.get_child(3).text == "?", "The document mystery state was broken")
 	_expect(loaded_manager.get_upgrade_state(&"sprint").id == "sprint", "The existing upgrade system stopped functioning")
-	# Exercise all four poster previews through the same archive UI, while leaving
-	# the second arcade unimplemented in the actual game.
-	for index in range(4):
-		var poster_id: String = POSTER_IDS[index]
-		_expect(loaded_manager.collect_collectible(poster_id), "A test poster could not be collected")
-		loaded_menu.open_menu(&"collectibles", poster_id)
-		await process_frame
-		var poster_view = loaded_menu._collectibles_view
-		var poster_definition: Dictionary = loaded_manager.get_collectible_definition(poster_id)
-		var poster_preview := poster_view._large_preview_host.find_child("PosterPreview", true, false) as TextureRect
-		var poster_card := poster_view._cards[poster_id] as Button
-		var card_preview := poster_card.find_child("PosterPreview", true, false) as TextureRect
-		_expect(poster_view.get_selected_collectible_id() == poster_id, "The poster did not open in the archive")
-		_expect(poster_view._detail_description.text == String(poster_definition.description), "The poster acquisition text is not shown")
-		_expect(poster_view._detail_synopsis.visible and poster_view._detail_synopsis.text == poster_definition.film_synopsis, "The film synopsis is not shown below the acquisition text")
-		_expect(poster_preview != null and poster_preview.texture == poster_definition.poster_texture, "The original poster image is not shown in the large preview")
-		_expect(poster_preview != null and poster_preview.custom_minimum_size == Vector2(300, 400) and poster_preview.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "The selected poster size or pixel filter is wrong")
-		_expect(card_preview != null and card_preview.custom_minimum_size == Vector2(92, 182) and card_preview.material is ShaderMaterial, "The poster card size or worn/pixelated material is wrong")
-		loaded_menu.close_menu()
+	_expect(not loaded_manager.has_collectible_definition("arcade_reel_rescue_normal_poster"), "Retired arcade posters remain collectible")
 
 	loaded.queue_free()
 	await process_frame

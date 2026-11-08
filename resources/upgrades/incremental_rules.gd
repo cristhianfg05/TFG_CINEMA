@@ -14,7 +14,8 @@ const COSTS := {
 const OBJECTIVE_REWARDS := {
 	"room_01_clean":50, "room_02_clean":100, "room_03_clean":100,
 	"room_04_clean":150, "lobby_clean":100, "movies_reactivated":100,
-	"arcade_found":100, "arcade_second":150, "documents_found":100,
+	"arcade_normal":50, "arcade_found":100,
+	"arcade_second_normal":75, "arcade_second":150, "documents_found":100,
 	"collectibles_found":150,
 	"movie_watched_room_01":25, "movie_watched_room_02":25,
 	"movie_watched_room_03":25, "movie_watched_room_04":25,

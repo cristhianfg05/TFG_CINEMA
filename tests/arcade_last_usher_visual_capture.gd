@@ -102,7 +102,7 @@ func _run() -> void:
 	arcade._boss_charge = 1.0
 	await _capture("boss_charge")
 	arcade._mode = ArcadeLastUsherSurvivor.Mode.VICTORY
-	arcade._feedback = "CARTEL DESBLOQUEADO"
+	arcade._feedback = "RETO NORMAL SUPERADO"
 	await _capture("victory")
 	arcade._mode = ArcadeLastUsherSurvivor.Mode.DEFEAT
 	arcade._feedback = "SE ACABÓ LA FUNCIÓN"

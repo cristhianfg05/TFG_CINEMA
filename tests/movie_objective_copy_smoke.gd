@@ -22,8 +22,8 @@ func _run() -> void:
 		var room_id: StringName = room_ids[index]
 		manager.activated_rooms[String(room_id)] = true
 		var objective := _find_viewing_objective(manager, room_id)
-		var expected := "Sala %d - Siéntate un rato y disfruta" % (index + 1)
-		_expect(objective.get("title", "") == "¿De qué será esta película?", "Room %d title changed" % (index + 1))
+		var expected := "Sala %d - Escucha la música completa sentado" % (index + 1)
+		_expect(objective.get("title", "") == "Disfruta de la música", "Room %d listening title is wrong" % (index + 1))
 		_expect(objective.get("description", "") == expected and objective.get("progress", "") == expected, "Room %d viewing copy is wrong" % (index + 1))
 		_expect(not String(objective.get("description", "")).contains("ciclo") and not String(objective.get("progress", "")).contains("ciclo"), "Room %d still mentions a cycle" % (index + 1))
 	manager.mark_movie_watched(&"room_01")

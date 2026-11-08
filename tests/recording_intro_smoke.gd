@@ -71,19 +71,24 @@ func _run() -> void:
 		if index + 1 < intro.RECORDING_LINES.size():
 			_expect(intro._recording_state == &"typing" and intro._typing_player.playing, "The next line did not begin typing")
 	_expect(intro._recording_state == &"cassette_close" and intro._cassette_player.playing and intro._recording_text.text.is_empty(), "The cassette did not close the recording after the text")
-	var raised_tools_y: float = hud._tool_slots.offset_top
+	var raised_sprint_y: float = hud._sprint_bar.offset_top
+	_expect(is_equal_approx(hud._tool_slots.offset_top, hud.TOOLS_NORMAL_POSITION.y), "Recording moved the corner inventory")
+	_expect(is_equal_approx(hud._vacuum_battery_gauge.offset_top, hud.BATTERY_NORMAL_POSITION.y), "Recording moved the inventory battery")
 	intro._update_recording(intro.CASSETTE_STREAM.get_length() + 0.1)
 	_expect(intro._recording_state == &"idle" and not intro._recording_panel.visible, "The recording panel did not close")
 	_expect(not hud._recording_layout_active and hud._recording_layout_tween.is_running(), "The HUD did not start returning to its resting position")
 	await create_timer(0.14).timeout
-	_expect(hud._tool_slots.offset_top > raised_tools_y and hud._tool_slots.offset_top < hud.TOOLS_NORMAL_POSITION.y, "The HUD return is not animated")
+	_expect(hud._sprint_bar.offset_top > raised_sprint_y and hud._sprint_bar.offset_top < hud.SPRINT_NORMAL_POSITION.y, "The stamina return is not animated")
+	_expect(is_equal_approx(hud._tool_slots.offset_top, hud.TOOLS_NORMAL_POSITION.y), "Recording exit moved the corner inventory")
 	await create_timer(0.30).timeout
 	_expect(is_equal_approx(hud._tool_slots.offset_top, hud.TOOLS_NORMAL_POSITION.y) and is_equal_approx(hud._vacuum_battery_gauge.offset_top, hud.BATTERY_NORMAL_POSITION.y) and is_equal_approx(hud._sprint_bar.offset_top, hud.SPRINT_NORMAL_POSITION.y), "The HUD did not settle at the bottom after the recording")
 	hud.set_recording_layout_active(true)
 	await create_timer(0.14).timeout
-	_expect(hud._tool_slots.offset_top < hud.TOOLS_NORMAL_POSITION.y and hud._tool_slots.offset_top > hud.TOOLS_RECORDING_POSITION.y, "The HUD rise is not animated")
+	_expect(hud._sprint_bar.offset_top < hud.SPRINT_NORMAL_POSITION.y and hud._sprint_bar.offset_top > hud.SPRINT_RECORDING_POSITION.y, "The stamina rise is not animated")
+	_expect(is_equal_approx(hud._tool_slots.offset_top, hud.TOOLS_NORMAL_POSITION.y), "Recording entry moved the corner inventory")
+	_expect(is_equal_approx(hud._vacuum_battery_gauge.offset_top, hud.BATTERY_NORMAL_POSITION.y), "Recording entry moved the inventory battery")
 	await create_timer(0.30).timeout
-	_expect(is_equal_approx(hud._tool_slots.offset_top, hud.TOOLS_RECORDING_POSITION.y), "The HUD did not finish rising")
+	_expect(is_equal_approx(hud._tool_slots.offset_top, hud.TOOLS_NORMAL_POSITION.y), "Corner inventory did not stay at rest")
 	hud.set_recording_layout_active(false, false)
 	manager._save_progress()
 	main.queue_free()

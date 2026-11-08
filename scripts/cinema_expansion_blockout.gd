@@ -20,6 +20,7 @@ const TICKET_MACHINE := preload("res://assets/models/source/decoration/MaquinaTi
 const POSTER_FRAME := preload("res://assets/models/source/general/cartelPeliculas.glb")
 const STOOL := preload("res://assets/models/source/decoration/Taburete.glb")
 const PosterMaterialScript := preload("res://scripts/cinema_poster_material.gd")
+const CeilingPlafonGrid := preload("res://scripts/cinema_ceiling_plafon_grid.gd")
 const BIN := preload("res://scenes/gameplay/trash_bin.tscn")
 const FINAL_BRICK_BARRIER := preload("res://assets/pipeline/props/final_room_brick_barrier.glb")
 const FinalWallBreakScript := preload("res://scripts/final_wall_break.gd")
@@ -75,7 +76,7 @@ func _update_lobby_trash_visibility() -> void:
 	if player == null:
 		return
 	var center := player.global_position
-	var visible_distance_squared := 324.0 if player.get_current_room_id() == &"lobby" else 100.0
+	var visible_distance_squared := GameplayManager.TRASH_VISIBLE_DISTANCE_SQUARED
 	for item in _lobby_trash:
 		if is_instance_valid(item):
 			item.visible = item.global_position.distance_squared_to(center) <= visible_distance_squared
@@ -223,9 +224,8 @@ func _build_zones() -> void:
 
 
 func _build_lights() -> void:
-	for z in [-9.0, 2.0, 12.0, 22.0]:
-		_light("LobbyWarm_%s" % z, Vector3(14.75, 3.7, z), 1.5, 10.0)
-	_light("LeftCorridorWarm", Vector3(28.5, 3.5, 20.0), 1.3, 13.0)
+	CeilingPlafonGrid.add_lit_line(self, "LobbyPlafons", Vector3(14.95, 4.4, 5.0), 40.0, false)
+	CeilingPlafonGrid.add_lit_line(self, "LeftCorridorPlafons", Vector3(27.7, 4.4, 20.0), 18.4, true)
 
 
 func _build_shutters() -> void:
@@ -356,16 +356,6 @@ func _zone(label: String, room_id: StringName, at: Vector3, dimensions: Vector3)
 	collision.shape = shape
 	zone.add_child(collision)
 	add_child(zone)
-
-
-func _light(label: String, at: Vector3, energy: float, radius: float) -> void:
-	var light := OmniLight3D.new()
-	light.name = label
-	light.position = at
-	light.light_color = Color("ffd29a")
-	light.light_energy = energy
-	light.omni_range = radius
-	add_child(light)
 
 
 func _prop(label: String, scene: PackedScene, at: Vector3, model_scale: float, dimensions: Vector3, rotation_y := 0.0) -> void:

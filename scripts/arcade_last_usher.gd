@@ -13,8 +13,6 @@ const START_CELL := Vector2i(12, 10)
 const BOSS_START_CELL := Vector2i(12, 2)
 const PROJECTORS: Array[Vector2i] = [Vector2i(4, 5), Vector2i(12, 5), Vector2i(20, 5)]
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
-const NORMAL_POSTER_ID := "arcade_second_game_normal_poster"
-const HARD_POSTER_ID := "arcade_second_game_hard_poster"
 const NORMAL_MOVE_INTERVAL := 0.155
 const HARD_MOVE_INTERVAL := 0.17
 const SELECT_STREAM := preload("res://assets/audio/sfx/arcade/arcade_select_03.wav")
@@ -658,12 +656,8 @@ func _set_feedback(message: String, duration: float) -> void:
 
 func _finish_victory() -> void:
 	_mode = Mode.VICTORY
-	var poster_id := NORMAL_POSTER_ID if _difficulty == 0 else HARD_POSTER_ID
-	if _manager and not _manager.is_collectible_found(poster_id):
-		_manager.collect_collectible(poster_id, null, "Cartel desbloqueado", "Pulsa Tab para verlo")
-		_feedback = "CARTEL DESBLOQUEADO"
-	else:
-		_feedback = "CARTEL YA OBTENIDO"
+	var improved: bool = _manager != null and _manager.record_arcade_victory(GameplayManager.ARCADE_LAST_USHER, _difficulty)
+	_feedback = ("RETO DIFÍCIL SUPERADO" if _difficulty == 1 else "RETO NORMAL SUPERADO") if improved else "RETO YA SUPERADO"
 
 
 func _finish_defeat(message: String) -> void:

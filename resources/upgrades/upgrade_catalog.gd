@@ -16,8 +16,8 @@ const ACTIVE_ABILITIES: Array[Dictionary] = [
 ]
 
 const TOOL_DEFINITIONS := {
-	"vacuum": {"title": "ASPIRADORA DE MANO", "description": "Recoge cualquier basura de forma continua. Funciona con batería y se recarga al soltar el botón.", "cost": 1200, "icon": "vacuum", "model": "res://assets/models/source/tools/aspiradora.glb"},
-	"broom": {"title": "ESCOBA", "description": "Barre cualquier basura para formar montones cerca de la papelera. Solo mueve: recoge después a mano o con aspiradora.", "cost": 150, "icon": "broom", "model": "res://assets/pipeline/props/cinema_broom.glb"},
+	"vacuum": {"title": "ASPIRADORA DE MANO", "description": "Aspira la basura. Sí, nada más: aspira. Ah, bueno, las pilas son una mierda, a no ser que compres mejores...", "description_with_broom": "Esto sí que es una compra de verdad y no como la escoba que compraste antes... Sí, hace lo que crees que hace: aspira la basura. ¿En serio sigues leyendo? No hay que ser ningún genio, la verdad.", "cost": 1200, "icon": "vacuum", "model": "res://assets/models/source/tools/aspiradora.glb"},
+	"broom": {"title": "ESCOBA", "description": "Es una escoba, no sé qué descripción esperabas que pusiera. ¿De verdad sigues leyendo esperando una descripción? Bueno, ahí va: la escoba barre. De nada.", "cost": 150, "icon": "broom", "model": "res://assets/pipeline/props/cinema_broom.glb"},
 }
 
 # Prices and replacement values are deliberately centralized here for balancing.

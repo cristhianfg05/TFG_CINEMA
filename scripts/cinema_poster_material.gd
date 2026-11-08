@@ -2,16 +2,13 @@ class_name CinemaPosterMaterial
 extends RefCounted
 
 const AGED_POSTER_SHADER := preload("res://shaders/cinema_aged_poster.gdshader")
+const CLOSED_POSTER := preload("res://assets/pipeline/textures/palace_cine_cerrado_no_hay_peliculas.png")
 
 
 static func create_for_room(room_number: int) -> ShaderMaterial:
-	var source_path := "res://assets/movies/room_%d/Movie_Cartel.jpeg" % room_number
-	var source := load(source_path) as Texture2D
-	if source == null:
-		push_error("Missing movie poster: %s" % source_path)
-		return null
 	var material := ShaderMaterial.new()
-	material.resource_name = "Room%02dAgedPoster" % room_number
+	material.resource_name = "Room%02dClosedPoster" % room_number
 	material.shader = AGED_POSTER_SHADER
-	material.set_shader_parameter("poster_texture", source)
+	material.set_shader_parameter("poster_texture", CLOSED_POSTER)
+	material.set_shader_parameter("wear_strength", 0.12)
 	return material

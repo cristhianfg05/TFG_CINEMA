@@ -2,14 +2,12 @@ class_name ArcadeLastUsherSurvivor
 extends CanvasLayer
 
 # Continuous-motion successor to the original grid prototype. The cabinet,
-# objective and collectible contracts stay unchanged; the old script remains
+# objective contract stays unchanged; the old script remains
 # available for rollback.
 const LOGICAL_SIZE := Vector2(384, 216)
 const ARENA := Rect2(15, 40, 354, 146)
 const CAMERA_CENTER := Vector2(192, 113)
 const SPAWN_DISTANCE := Vector2(205, 245)
-const NORMAL_POSTER_ID := "arcade_second_game_normal_poster"
-const HARD_POSTER_ID := "arcade_second_game_hard_poster"
 const STAGE_NAMES := ["ÚLTIMA RONDA", "SOMBRAS EN LA FILA", "APAGÓN", "REY DE LA PANTALLA"]
 const NORMAL_DURATIONS := [70.0, 75.0, 80.0, 100.0]
 const HARD_DURATIONS := [75.0, 80.0, 85.0, 110.0]
@@ -929,12 +927,8 @@ func _set_feedback(message: String, duration: float) -> void:
 
 func _finish_victory() -> void:
 	_mode = Mode.VICTORY
-	var poster_id := NORMAL_POSTER_ID if _difficulty == 0 else HARD_POSTER_ID
-	if _manager and not _manager.is_collectible_found(poster_id):
-		_manager.collect_collectible(poster_id, null, "Cartel desbloqueado", "Pulsa Tab para verlo")
-		_feedback = "CARTEL DESBLOQUEADO"
-	else:
-		_feedback = "CARTEL YA OBTENIDO"
+	var improved: bool = _manager != null and _manager.record_arcade_victory(GameplayManager.ARCADE_LAST_USHER, _difficulty)
+	_feedback = ("RETO DIFÍCIL SUPERADO" if _difficulty == 1 else "RETO NORMAL SUPERADO") if improved else "RETO YA SUPERADO"
 
 
 func _finish_defeat(message: String) -> void:
