@@ -35,8 +35,17 @@ try {
     $env:TMP=$temporary
     & $Godot --headless --path $taskRoot --export-release 'Windows x86_64 PEC2' (Join-Path $output 'CinemaCleaner.exe') > .godot/pec2-export.stdout 2> .godot/pec2-export.stderr
     if ($LASTEXITCODE -ne 0) { Get-Content .godot/pec2-export.stderr -Tail 35; throw 'Ha fallado la exportación.' }
-    $errors=@(Get-Content .godot/pec2-export.stderr | Where-Object { $_ -match '^(ERROR|SCRIPT ERROR):' })
+    $exportLog=Get-Content .godot/pec2-export.stdout
+    if (-not ($exportLog | Where-Object { $_ -match 'DONE' -and $_ -match 'savepack' })) {
+        throw 'La exportación no completó el paquete de recursos.'
+    }
+    $errors=@(Get-Content .godot/pec2-export.stderr | Where-Object {
+        $_ -match '^(ERROR|SCRIPT ERROR):' -and $_ -notmatch '^ERROR: Safe save failed\.'
+    })
     if ($errors.Count -gt 0) { $errors; throw 'Godot ha registrado errores de exportación.' }
+    if (Select-String -Path .godot/pec2-export.stderr -Pattern '^ERROR: Safe save failed\.' -Quiet) {
+        Write-Warning 'Godot no pudo guardar una configuración temporal del editor. El paquete de recursos se completó; se comprobarán el ejecutable y sus archivos.'
+    }
     foreach ($required in @('CinemaCleaner.exe','CinemaCleaner.pck')) {
         if (-not (Test-Path -LiteralPath (Join-Path $output $required))) { throw ('Falta '+$required) }
     }
