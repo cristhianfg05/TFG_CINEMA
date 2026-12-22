@@ -39,12 +39,19 @@ func _ready() -> void:
 	# Only the world pickup is scaled. The collection preview keeps its own framing.
 	# The imported figures have different silhouettes, so normalise their longest
 	# edge instead of applying one scale to every GLB.
-	model.rotation_degrees.x = -90.0
+	var is_photo := String(definition.get("display_type", "")) == "photo"
+	model.rotation_degrees.x = 0.0 if is_photo else -90.0
 	var size := _visual_bounds(model).size
 	var longest_edge := maxf(size.x, maxf(size.y, size.z))
 	if longest_edge > 0.001:
-		model.scale = Vector3.ONE * (FIGURINE_LENGTH_METERS / longest_edge)
+		model.scale = Vector3.ONE * ((0.42 if is_photo else FIGURINE_LENGTH_METERS) / longest_edge)
 	model.position.y = -_visual_bounds(model).position.y + 0.012
+	if is_photo:
+		var interaction_shape := $InteractionShape as CollisionShape3D
+		var photo_shape := BoxShape3D.new()
+		photo_shape.size = Vector3(0.45, 0.34, 0.06)
+		interaction_shape.shape = photo_shape
+		interaction_shape.position = Vector3(0, 0.17, 0)
 	if not manager.has_meta("figure_material_warmup"):
 		manager.set_meta("figure_material_warmup", true)
 		call_deferred("_prewarm_figures")
@@ -101,14 +108,17 @@ func _visual_bounds(model: Node3D) -> AABB:
 
 
 func get_interaction_prompt() -> String:
-	return "" if _collected else "E — Recoger figura"
+	var manager = get_tree().get_first_node_in_group("gameplay_manager")
+	var is_photo: bool = manager != null and String(manager.get_collectible_definition(collectible_id).get("display_type", "")) == "photo"
+	return "" if _collected else ("E — Recoger fotografía" if is_photo else "E — Recoger figura")
 
 
 func interact(_player: Node) -> void:
 	if _collected:
 		return
 	var manager = get_tree().get_first_node_in_group("gameplay_manager")
-	if manager and manager.collect_collectible(collectible_id, self):
+	var is_photo: bool = manager != null and String(manager.get_collectible_definition(collectible_id).get("display_type", "")) == "photo"
+	if manager and manager.collect_collectible(collectible_id, self, "Fotografía encontrada" if is_photo else "Figura encontrada"):
 		_collected = true
 
 

@@ -76,7 +76,7 @@ func _run() -> void:
 	return_zone._on_body_entered(player)
 	_expect(player.get_current_room_id() == &"room_01", "Returning to Room 1 did not restore its room ID")
 	_expect(hud._room_title.text == "SALA 1 — TUTORIAL", "Returning to Room 1 did not restore the Tutorial HUD title")
-	_expect(manager._all_seeing_room_id == &"room_01", "All-Seeing Eye did not follow the player back into Room 1")
+	_expect(manager._all_seeing_room_id == &"left_corridor", "All-Seeing Eye lost its activation room on returning to Room 1")
 	manager._all_seeing_active_remaining = 0.0
 	manager.room_completed = true
 	manager.state_changed.emit()
@@ -138,9 +138,13 @@ func _run() -> void:
 	for item in get_nodes_in_group("trash_item"):
 		if item.get_room_id() == &"left_corridor": loaded_corridor_count += 1
 	_expect(loaded_corridor_count == 119 and int(loaded_manager.room_trash_remaining.left_corridor) == 119, "Collected corridor trash reappeared after loading")
-	loaded_manager.reset_authored_room_trash_for_debug()
-	_expect(not loaded_manager.is_world_trash_collected(collected_fixed_id), "Debug reset did not clear authored-room trash IDs")
-	_expect(int(loaded_manager.room_trash_remaining.left_corridor) == 120 and int(loaded_manager.room_trash_remaining.manager_office) == 18, "Debug reset did not restore corridor and office totals")
+	var reset_key := InputEventKey.new()
+	reset_key.keycode = KEY_R
+	reset_key.physical_keycode = KEY_R
+	reset_key.pressed = true
+	loaded_manager._unhandled_input(reset_key)
+	_expect(loaded_manager.is_world_trash_collected(collected_fixed_id), "R cleared persistent trash IDs")
+	_expect(int(loaded_manager.room_trash_remaining.left_corridor) == 119, "R reset the corridor's cleaning progress")
 	var debug_complete_event := InputEventKey.new()
 	debug_complete_event.keycode = KEY_F8
 	debug_complete_event.pressed = true

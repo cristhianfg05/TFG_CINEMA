@@ -5,7 +5,6 @@ signal state_changed
 signal notification_requested(message: String)
 signal coin_rewarded(amount: int, source_world_position: Vector3)
 signal trash_collected
-signal lost_item_collected
 signal pickup_rejected
 signal vacuum_activity_changed(active: bool)
 signal document_found(document_id: String)
@@ -22,17 +21,14 @@ signal trash_deposited(definition_id: String, units: int, earned: int)
 signal broom_swept
 
 const SAVE_PATH := "user://cinema_cleaner_save.json"
-const SAVE_VERSION := 15
+const SAVE_VERSION := 17
 const Rules := preload("res://resources/upgrades/incremental_rules.gd")
 const CINEMA_ROOM_IDS := [&"room_01", &"room_02", &"room_03", &"room_04", &"room_05"]
 const STANDARD_MOVIE_ROOM_IDS := [&"room_01", &"room_02", &"room_03", &"room_04"]
 const HAMMER_REQUIRED_AREAS: Array[StringName] = [&"room_01", &"left_corridor", &"manager_office", &"room_02", &"room_03", &"lobby", &"right_corridor", &"room_04"]
 const FINAL_WALL_HITS := 4
 const TRASH_SCENE := preload("res://scenes/gameplay/trash_item.tscn")
-const LOST_ITEM_SCENE := preload("res://scenes/gameplay/lost_item.tscn")
 const SEALED_BAG_SCENE := preload("res://scenes/gameplay/sealed_bag.tscn")
-const WATCH_DEFINITION := preload("res://resources/lost_items/cheap_watch.tres")
-const ROOM_LOST_ITEM_TOTAL := 1
 const CARRIED_SACK_ABSORB_DISTANCE := 1.0
 const SACK_THROW_SPEED := 6.4
 const SACK_THROW_UPWARD_SPEED := 3.45
@@ -60,6 +56,12 @@ const VACUUM_START_SHORT_STREAM := preload("res://assets/audio/sfx/tools/vacuum_
 const VACUUM_SUCTION_LOOP_STREAM := preload("res://assets/audio/sfx/tools/vacuum_suction_03_steady_loop.wav")
 const ARCADE_REEL_RESCUE := "reel_rescue"
 const ARCADE_LAST_USHER := "last_usher"
+const ARCADE_REWARDS := {
+	"arcade_normal": {"arcade": ARCADE_REEL_RESCUE, "difficulty": 0, "branch": ""},
+	"arcade_found": {"arcade": ARCADE_REEL_RESCUE, "difficulty": 1, "branch": "sealed_bags"},
+	"arcade_second_normal": {"arcade": ARCADE_LAST_USHER, "difficulty": 0, "branch": ""},
+	"arcade_second": {"arcade": ARCADE_LAST_USHER, "difficulty": 1, "branch": "all_seeing_eye"},
+}
 const VACUUM_LOOP_VOLUME_DB := -13.0
 const VACUUM_LOOP_SILENT_DB := -48.0
 const VACUUM_PLAYER_CAPTURE_DISTANCE := 0.82
@@ -119,28 +121,36 @@ const SPAWN_POSITIONS: Array[Vector3] = [
 
 @export var bag_capacity: int = 25
 @export var base_bag_capacity: int = 25
-@export var base_deposit_interval := 0.60
+@export var base_deposit_interval := 0.50
 @export var base_pickup_cooldown: float = 0.75
 @export var use_legacy_vacuum_audio := false
 
 var bag_volume: int = 0
 var coins: int = 0
+var money_earned: int = 0
+var playtime_seconds := 0.0
+var statistics_partial := false
+var _clock_last_tick := 0
+var _clock_stopped := false
+var _playtime_at_last_save := 0.0
 var loaded_save := false
 var remaining_trash: int = 0
 var total_trash: int = 0
 var pickup_cooldown: float = 0.75
-var held_lost_items: Array[String] = []
-var lost_item_state := "available"
 var upgrade_levels: Dictionary = {}
 var purchased_tools: Dictionary = {}
 var equipped_tool := ""
 var room_completed := false
 var recycle_multiplier := 1
 var manual_pickup_count := 1
+var manual_pickup_radius := 1.15
+var pickup_animation_scale := 1.0
+var vacuum_cone_dot := VACUUM_CONE_DOT
 var manual_reach := 1.5
 var max_active_sacks := 0
-var vacuum_reach := 1.5
-var vacuum_battery := 8.0
+var auto_seal_enabled := false
+var vacuum_reach := 2.0
+var vacuum_battery := 12.0
 var vacuum_recharge := 1.0
 var broom_interval := 1.20
 var broom_width := 0.75
@@ -154,6 +164,7 @@ var _legacy_reward_baseline := false
 var _objective_reward_timer := 0.0
 var _deposit_target: Node3D
 var _deposit_timer := 0.0
+var _auto_seal_retry_remaining := 0.0
 var _broom_cooldown := 0.0
 var _save_dirty := false
 var _autosave_elapsed := 0.0
@@ -177,11 +188,14 @@ var first_room_exit_seen := false
 var arcade_discovered := false
 var second_arcade_discovered := false
 var arcade_best_difficulty: Dictionary = {}
+var arcade_upgrade_rewards: Dictionary = {}
 var lobby_unlocked := false
 var right_corridor_unlocked := false
 var hammer_taken := false
 var final_wall_damage := 0
 var final_wall_open := false
+var ending_checkpoint_ready := false
+var ending_completed := false
 var final_wall_hit_points: Array[Vector2] = []
 var _last_player_room_id: StringName = &"room_01"
 
@@ -192,6 +206,7 @@ var _reserved_bag_units := 0
 var _saved_sacks: Array = []
 var _carried_sack_node: SealedBag
 var _trash_layout_seed := 0
+var trash_layout_revision := Rules.TRASH_LAYOUT_REVISION
 var _trash_floor_guard_cursor := 0
 var _trash_stream_elapsed := TRASH_STREAM_INTERVAL
 var _document_definitions_by_id: Dictionary = {}
@@ -204,6 +219,7 @@ var _found_recording_ids: Dictionary = {}
 var _heard_recording_ids: Dictionary = {}
 var _all_seeing_active_remaining := 0.0
 var _all_seeing_room_id: StringName = &""
+var _all_seeing_persistent := false
 var _collected_world_trash_ids: Dictionary = {}
 var _vacuum_charge := 0.0
 var _vacuum_initialized := false
@@ -213,7 +229,6 @@ var _bin_delivery_randomizer: AudioStreamRandomizer
 var _coin_reward_randomizer: AudioStreamRandomizer
 
 @onready var trash_items: Node3D = $TrashItems
-@onready var lost_items: Node3D = $LostItems
 @onready var sealed_bags: Node3D = $SealedBags
 @onready var pickup_audio: AudioStreamPlayer = $PickupAudio
 @onready var trash_pickup_audio: AudioStreamPlayer = $TrashPickupAudio
@@ -297,22 +312,50 @@ func _ready() -> void:
 	_load_document_catalog()
 	_load_collectible_catalog()
 	_load_progress()
+	if not _grant_arcade_rewards().is_empty():
+		_save_dirty = true
 	_apply_document_progress()
 	_apply_collectible_progress()
 	_apply_upgrades()
 	_trigger_trash_bin_guidance_if_needed()
 	_spawn_trash()
+	if _all_seeing_persistent:
+		_set_all_seeing_reveal.call_deferred(true, _all_seeing_room_id)
 	_spawn_saved_sacks()
-	_spawn_lost_item_if_needed()
 	var player := get_tree().get_first_node_in_group("player")
 	if player and player.has_signal("room_changed"):
 		player.room_changed.connect(_on_player_room_changed)
 	call_deferred("_restore_carried_sack_visual")
 	state_changed.emit()
 	call_deferred("_evaluate_room_completion")
+	_clock_last_tick = Time.get_ticks_msec()
+	get_tree().process_frame.connect(_tick_playtime)
+
+
+func _tick_playtime() -> void:
+	if not is_inside_tree():
+		return
+	var now := Time.get_ticks_msec()
+	var elapsed := float(now - _clock_last_tick) / 1000.0
+	_clock_last_tick = now
+	if _clock_stopped:
+		return
+	# Archive reading and arcade games also pause the 3D world, but their
+	# time counts toward the shift. Only the actual pause menu stops the clock.
+	var pause_menu := get_parent().get_node_or_null("PauseMenu")
+	if (pause_menu != null and pause_menu.is_open()) or (pause_menu == null and get_tree().paused):
+		return
+	playtime_seconds += elapsed
+	if playtime_seconds - _playtime_at_last_save >= 15.0:
+		_save_dirty = true
+		_finish_save_task(false)
+		_queue_save_progress()
 
 
 func _input(event: InputEvent) -> void:
+	# Debug shortcuts are useful in the editor and test builds only.
+	if not OS.is_debug_build():
+		return
 	if (
 		event is InputEventKey
 		and event.pressed
@@ -329,10 +372,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("debug_reset"):
-		reset_authored_room_trash_for_debug()
-		get_tree().reload_current_scene()
-	elif event.is_action_pressed("ability_1") and not event.is_echo():
+	if event.is_action_pressed("ability_1") and not event.is_echo():
 		try_use_active_ability(0)
 	elif event.is_action_pressed("ability_2") and not event.is_echo():
 		try_use_active_ability(1)
@@ -344,6 +384,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	_finish_save_task(false)
 	_update_progressive_deposit(delta)
+	_update_auto_seal(delta)
 	_broom_cooldown = maxf(0.0, _broom_cooldown - delta)
 	_objective_reward_timer += delta
 	_autosave_elapsed += delta
@@ -358,30 +399,11 @@ func _physics_process(delta: float) -> void:
 		_update_trash_streaming()
 	_pickup_cooldown_remaining = maxf(0.0, _pickup_cooldown_remaining - delta)
 	_pickup_reject_feedback_remaining = maxf(0.0, _pickup_reject_feedback_remaining - delta)
-	if _all_seeing_active_remaining > 0.0:
-		_all_seeing_active_remaining = maxf(0.0, _all_seeing_active_remaining - delta)
-		if is_zero_approx(_all_seeing_active_remaining):
-			_set_all_seeing_reveal(false)
-			_all_seeing_room_id = &""
-			state_changed.emit()
-		else:
-			_refresh_all_seeing_room()
+	_update_eye_effect(delta)
 	_keep_trash_above_floor_batch()
 	_update_vacuum(delta)
 	if is_instance_valid(_carried_sack_node):
-		if find_accepting_sack_bin(_carried_sack_node, CARRIED_SACK_ABSORB_DISTANCE):
-			request_sack_absorption(_carried_sack_node)
-
-
-func reset_authored_room_trash_for_debug() -> void:
-	# Room 1 is generated afresh on reload. Authored zones use stable IDs, so R
-	# must explicitly forget those IDs before the save is loaded again.
-	_collected_world_trash_ids.clear()
-	for room_key in room_trash_totals:
-		room_trash_remaining[room_key] = int(room_trash_totals[room_key])
-		room_trash_units_remaining[room_key] = int(room_trash_unit_totals.get(room_key, 0))
-	_save_progress()
-	state_changed.emit()
+		request_sack_absorption(_carried_sack_node)
 
 
 func debug_open_all_doors() -> void:
@@ -402,6 +424,7 @@ func debug_unlock_and_clean_all() -> void:
 	ability_ready_at_unix.clear()
 	_all_seeing_active_remaining = 0.0
 	_all_seeing_room_id = &""
+	_all_seeing_persistent = false
 	_set_all_seeing_reveal(false)
 
 	# Dense trash includes objects without a nearby interaction node. Retire
@@ -452,10 +475,6 @@ func debug_unlock_and_clean_all() -> void:
 	for display in get_tree().get_nodes_in_group("tool_display"):
 		display.queue_free()
 
-	lost_item_state = "returned"
-	held_lost_items.clear()
-	for lost_item in get_tree().get_nodes_in_group("lost_item"):
-		lost_item.queue_free()
 	trash_bin_guidance_triggered = true
 	trash_bin_guidance_completed = true
 	_apply_upgrades()
@@ -522,7 +541,7 @@ func _begin_reserved_collection(item: Node, collector: Node3D) -> bool:
 		return false
 	var reserved_units := int(item.definition.size_units)
 	_reserved_bag_units += reserved_units
-	if item.begin_collection(collector, Callable(self, "_finish_animated_collection").bind(reserved_units)):
+	if item.begin_collection(collector, Callable(self, "_finish_animated_collection").bind(reserved_units), pickup_animation_scale):
 		return true
 	_reserved_bag_units = maxi(0, _reserved_bag_units - reserved_units)
 	return false
@@ -535,13 +554,15 @@ func _collect_visible_neighbors(primary: Node3D, collector: Node3D, amount: int)
 			continue
 		if child.has_method("is_being_collected") and child.is_being_collected():
 			continue
-		if primary.global_position.distance_to(child.global_position) <= 1.15:
+		if primary.global_position.distance_to(child.global_position) <= manual_pickup_radius:
 			candidates.append(child)
 	candidates.sort_custom(func(a: Node3D, b: Node3D) -> bool: return primary.global_position.distance_squared_to(a.global_position) < primary.global_position.distance_squared_to(b.global_position))
 	var collected := 0
 	for candidate in candidates:
-		if collected >= amount or not can_collect(candidate.definition):
+		if collected >= amount:
 			break
+		if not can_collect(candidate.definition):
+			continue
 		if _has_collection_line_of_sight(collector, candidate) and _begin_reserved_collection(candidate, collector):
 			collected += 1
 
@@ -592,6 +613,7 @@ func _complete_trash_collection(item: Node) -> bool:
 	if not was_bag_full and bag_volume >= bag_capacity:
 		_play_bag_full_feedback()
 	trash_collected.emit()
+	_sync_recycling_progression(true)
 	_trigger_trash_bin_guidance_if_needed()
 	state_changed.emit()
 	_evaluate_room_completion()
@@ -618,8 +640,7 @@ func empty_bag() -> bool:
 		return true
 	if bag_volume <= 0:
 		return false
-	# Compatibility entry point: a click now delivers one object, never the bag.
-	return deposit_one()
+	return _deposit_step()
 
 
 func format_money(amount: int) -> String:
@@ -647,13 +668,13 @@ func begin_deposit(bin: Node3D) -> void:
 	_deposit_target = bin
 	if _deposit_timer<=0.00001:
 		_deposit_timer = get_deposit_interval()
-		deposit_one()
+		_deposit_step()
 
 
 func stop_deposit() -> void:
 	if _deposit_target != null:
 		_deposit_target = null
-		_save_progress()
+		_save_dirty = true
 
 
 func _update_progressive_deposit(delta: float) -> void:
@@ -667,7 +688,7 @@ func _update_progressive_deposit(delta: float) -> void:
 	# Preserve cooldown across releases/restarts and never burst several pieces
 	# together after a delayed frame.
 	if _deposit_timer<=0.00001:
-		if not deposit_one():
+		if not _deposit_step():
 			stop_deposit()
 			return
 		_deposit_timer = get_deposit_interval()
@@ -702,13 +723,56 @@ func deposit_one() -> bool:
 	_pending_base_value = maxi(0, _pending_base_value - base_value)
 	var earned := base_value * recycle_multiplier
 	coins += earned
+	money_earned += earned
 	trash_deposited.emit(key, units, earned)
 	_complete_trash_bin_guidance()
 	if is_instance_valid(_deposit_target) and _deposit_target.has_method("play_unit_deposit"):
-		_deposit_target.play_unit_deposit(key)
+		_deposit_target.play_unit_deposit(key, 0.55 * pickup_animation_scale)
 	else:
 		play_unit_deposit_feedback()
 	_save_dirty = true
+	state_changed.emit()
+	return true
+
+
+func _deposit_step() -> bool:
+	if get_upgrade_level(&"sealed_bags") >= 3:
+		return _deposit_all()
+	return deposit_one()
+
+
+func _deposit_all() -> bool:
+	if bag_volume <= 0 or not carried_sack.is_empty():
+		return false
+	var units := bag_volume
+	var earned := _pending_base_value * recycle_multiplier
+	var samples: Array[String] = []
+	for id in bag_contents:
+		if samples.size() >= 3:
+			break
+		samples.append(String(id))
+	# Show a short burst using the existing pooled item visuals, even for
+	# bags of a single type; every unit is accounted for in one transaction.
+	if not samples.is_empty():
+		while samples.size() < mini(3, units):
+			samples.append(samples[0])
+	bag_volume = 0
+	_pending_base_value = 0
+	bag_contents.clear()
+	legacy_bag_units = 0
+	coins += earned
+	money_earned += earned
+	trash_deposited.emit("bulk", units, earned)
+	_complete_trash_bin_guidance()
+	if is_instance_valid(_deposit_target) and not samples.is_empty():
+		for i in samples.size():
+			var spread := (float(i) - float(samples.size() - 1) * 0.5) * 0.12
+			_deposit_target.play_unit_deposit(samples[i], 0.55 * pickup_animation_scale, i == 0, spread)
+	else:
+		play_unit_deposit_feedback()
+		if is_instance_valid(_deposit_target):
+			_deposit_target.play_deposit_animation()
+	_save_progress()
 	state_changed.emit()
 	return true
 
@@ -787,10 +851,12 @@ func is_trash_bin_guidance_active() -> bool:
 	return trash_bin_guidance_triggered and not trash_bin_guidance_completed
 
 
-func try_seal_full_bag() -> bool:
+func try_seal_full_bag(silent := false) -> bool:
 	if max_active_sacks <= 0:
 		return false
-	if bag_volume < bag_capacity:
+	if bag_volume <= 0 or (bag_volume < bag_capacity and get_upgrade_level(&"sealed_bags") < 2):
+		return false
+	if not carried_sack.is_empty() or _reserved_bag_units > 0:
 		return false
 	if get_active_sack_count() >= max_active_sacks:
 		return false
@@ -798,7 +864,7 @@ func try_seal_full_bag() -> bool:
 	if player == null:
 		return false
 	var sack := SEALED_BAG_SCENE.instantiate() as SealedBag
-	sack.contained_units = bag_capacity
+	sack.contained_units = bag_volume
 	sack.contained_base_value = _pending_base_value
 	sack.created_room_id = _get_player_room_id()
 	sack.delivered = false
@@ -811,7 +877,8 @@ func try_seal_full_bag() -> bool:
 	if safe_spawn.is_empty():
 		sealed_bags.remove_child(sack)
 		sack.queue_free()
-		notification_requested.emit("Necesitas un poco más de espacio para dejar la bolsa.")
+		if not silent:
+			notification_requested.emit("Necesitas un poco más de espacio para dejar la bolsa.")
 		return false
 	sack.global_transform = safe_spawn.transform
 	sack.freeze = false
@@ -825,6 +892,27 @@ func try_seal_full_bag() -> bool:
 	_save_progress()
 	state_changed.emit()
 	return true
+
+
+func set_auto_seal_enabled(enabled: bool) -> void:
+	if get_upgrade_level(&"sealed_bags") < 5:
+		return
+	auto_seal_enabled = enabled
+	_save_progress()
+	state_changed.emit()
+
+
+func _update_auto_seal(delta: float) -> void:
+	_auto_seal_retry_remaining = maxf(0.0, _auto_seal_retry_remaining - delta)
+	if not auto_seal_enabled or get_upgrade_level(&"sealed_bags") < 5 or bag_volume < bag_capacity:
+		return
+	if _auto_seal_retry_remaining > 0.0 or is_depositing() or get_active_sack_count() >= max_active_sacks:
+		return
+	var player := get_tree().get_first_node_in_group("player") as PlayerController
+	if player == null or not player.is_cleaning_input_allowed():
+		return
+	_auto_seal_retry_remaining = 0.5
+	try_seal_full_bag(true)
 
 
 func pick_up_sealed_bag(sack: Node) -> bool:
@@ -966,7 +1054,7 @@ func request_sack_absorption(sack: SealedBag) -> bool:
 		return false
 	if sack != _carried_sack_node and sack.get_parent() != sealed_bags:
 		return false
-	var radius := CARRIED_SACK_ABSORB_DISTANCE if sack == _carried_sack_node else SealedBag.BIN_ABSORB_DISTANCE
+	var radius := get_sack_absorption_radius(sack == _carried_sack_node)
 	var trash_bin := find_accepting_sack_bin(sack, radius)
 	if trash_bin == null:
 		return false
@@ -978,8 +1066,15 @@ func request_sack_absorption(sack: SealedBag) -> bool:
 	if sack == _carried_sack_node:
 		carried_sack.clear()
 		_carried_sack_node = null
+	_save_dirty = true
 	state_changed.emit()
 	return true
+
+
+func get_sack_absorption_radius(carried := false) -> float:
+	if get_upgrade_level(&"sealed_bags") >= 4:
+		return 1.8
+	return CARRIED_SACK_ABSORB_DISTANCE if carried else SealedBag.BIN_ABSORB_DISTANCE
 
 
 func _finish_sack_absorption(sack: SealedBag, base_value: int, trash_bin: Node3D) -> void:
@@ -993,6 +1088,7 @@ func _finish_sack_absorption(sack: SealedBag, base_value: int, trash_bin: Node3D
 func _award_sack_value(base_value: int, trash_bin: Node3D = null) -> void:
 	var sack_value := base_value * recycle_multiplier
 	coins += sack_value
+	money_earned += sack_value
 	coin_rewarded.emit(sack_value, trash_bin.global_position if is_instance_valid(trash_bin) else _get_trash_bin_position())
 	_play_empty_feedback(trash_bin if is_instance_valid(trash_bin) else null)
 
@@ -1057,6 +1153,24 @@ func register_room_trash(room_id: StringName, object_total: int, unit_total: int
 			collected_units += 2 if String(item_id).contains(":large:") else 1
 	room_trash_remaining[key] = maxi(0, object_total - collected_objects)
 	room_trash_units_remaining[key] = maxi(0, unit_total - collected_units)
+	_sync_recycling_progression(false)
+
+
+func _sync_recycling_progression(announce: bool) -> void:
+	var completed := 0
+	for room_id in STANDARD_MOVIE_ROOM_IDS:
+		if is_room_fully_clean(room_id):
+			completed += 1
+	var previous := get_upgrade_level(&"recycle_value")
+	# Preserve levels bought in existing saves. New levels come only from
+	# the four standard auditoria, regardless of which order they are cleaned.
+	if completed > previous:
+		upgrade_levels["recycle_value"] = completed
+		recycle_multiplier = 1 + completed
+		_save_dirty = true
+		if announce:
+			notification_requested.emit("¡Valor de reciclaje ×%d! Sala limpia al 100 %%." % recycle_multiplier)
+			state_changed.emit()
 
 
 func is_world_trash_collected(world_item_id: String) -> bool:
@@ -1191,6 +1305,8 @@ func record_arcade_victory(arcade_id: String, difficulty: int) -> bool:
 	if difficulty <= int(arcade_best_difficulty.get(arcade_id, -1)):
 		return false
 	arcade_best_difficulty[arcade_id] = difficulty
+	if not _grant_arcade_rewards().is_empty():
+		_apply_upgrades()
 	_save_progress()
 	state_changed.emit()
 	return true
@@ -1200,37 +1316,143 @@ func get_arcade_best_difficulty(arcade_id: String) -> int:
 	return int(arcade_best_difficulty.get(arcade_id, -1))
 
 
-func get_cinema_objectives() -> Array[Dictionary]:
+func _grant_arcade_rewards() -> Array[String]:
+	var granted: Array[String] = []
+	for objective_id in ARCADE_REWARDS:
+		var reward: Dictionary = ARCADE_REWARDS[objective_id]
+		if arcade_upgrade_rewards.has(objective_id) or get_arcade_best_difficulty(reward.arcade) < int(reward.difficulty):
+			continue
+		var branch_id: String = reward.branch
+		if branch_id.is_empty():
+			var candidates: Array[String] = []
+			for branch in UpgradeCatalog.BRANCHES:
+				if bool(branch.get("automatic", false)):
+					continue
+				var id := String(branch.id)
+				var level := get_upgrade_level(StringName(id))
+				var tool := String(branch.get("tool", ""))
+				if level <= 0 or level >= branch.costs.size() or (not tool.is_empty() and not owns_tool(StringName(tool))):
+					continue
+				# A free ability unlock alone is not a purchased upgrade.
+				var unlock_id := "arcade_found" if id == "sealed_bags" else "arcade_second" if id == "all_seeing_eye" else ""
+				if level == 1 and not unlock_id.is_empty() and bool(arcade_upgrade_rewards.get(unlock_id, {}).get("unlocked", false)):
+					continue
+				candidates.append(id)
+			if candidates.is_empty():
+				continue
+			branch_id = candidates.pick_random()
+			var next_level := get_upgrade_level(StringName(branch_id)) + 1
+			upgrade_levels[branch_id] = next_level
+			arcade_upgrade_rewards[objective_id] = {"branch": branch_id, "level": next_level}
+		else:
+			# Preserve any levels acquired before this reward was introduced.
+			var unlocked := get_upgrade_level(StringName(branch_id)) == 0
+			if unlocked:
+				upgrade_levels[branch_id] = 1
+			arcade_upgrade_rewards[objective_id] = {"branch": branch_id, "level": 1, "unlocked": unlocked}
+		granted.append(objective_id)
+	return granted
+
+
+func get_arcade_reward_text(objective_id: String) -> String:
+	var reward: Dictionary = ARCADE_REWARDS[objective_id]
+	var result: Dictionary = arcade_upgrade_rewards.get(objective_id, {})
+	if not result.is_empty():
+		var branch := UpgradeCatalog.get_branch(StringName(result.branch))
+		if reward.branch.is_empty():
+			return "%s %s (+1 nivel)" % [branch.title, _roman(int(result.level))]
+		return "%s I" % branch.title
+	if reward.branch.is_empty():
+		if get_arcade_best_difficulty(reward.arcade) >= 0:
+			return "+1 nivel pendiente de una mejora comprada"
+		return "+1 nivel aleatorio de una mejora comprada"
+	return "%s I (desbloqueo)" % UpgradeCatalog.get_branch(StringName(reward.branch)).title
+
+
+func get_arcade_victory_reward_lines(arcade_id: String, previous_best: int, difficulty: int) -> Array[String]:
+	var lines: Array[String] = []
+	for objective_id in ARCADE_REWARDS:
+		var reward: Dictionary = ARCADE_REWARDS[objective_id]
+		if reward.arcade != arcade_id or int(reward.difficulty) <= previous_best or int(reward.difficulty) > difficulty:
+			continue
+		var result: Dictionary = arcade_upgrade_rewards.get(objective_id, {})
+		if result.is_empty():
+			lines.append("NORMAL: +1 NIVEL PENDIENTE")
+		else:
+			var title: String = UpgradeCatalog.get_branch(StringName(result.branch)).title
+			var prefix := "+1 NIVEL: " if reward.branch.is_empty() else "DESBLOQUEO: "
+			lines.append(prefix + title + " " + _roman(int(result.level)))
+	return lines
+
+
+func get_upgrade_unlock_requirement(branch_id: StringName) -> String:
+	if get_upgrade_level(branch_id) > 0:
+		return ""
+	match branch_id:
+		&"sealed_bags": return "Rescata el carrete"
+		&"all_seeing_eye": return "El último acomodador"
+	return ""
+
+
+func get_cinema_objectives(include_hidden: bool = false) -> Array[Dictionary]:
+	# The HUD uses the short description; the journal has space for the full hint.
 	var objectives: Array[Dictionary] = []
-	if not first_room_exit_seen:
+	if not first_room_exit_seen and not include_hidden:
 		return objectives
-	if arcade_discovered:
+	if arcade_discovered or include_hidden:
 		var first_best := get_arcade_best_difficulty(ARCADE_REEL_RESCUE)
-		objectives.append({"id": "arcade_normal", "title": "¿Tienen consolas? — Normal", "description": "Supera Rescata el carrete en Normal o Difícil.", "progress": "Completado" if first_best >= 0 else "Gana en Normal o Difícil", "completed": first_best >= 0, "hint": "La primera recreativa está en el pasillo derecho."})
-		objectives.append({"id": "arcade_found", "title": "¿Tienen consolas? — Difícil", "description": "Supera Rescata el carrete en Difícil.", "progress": "Completado" if first_best >= 1 else "Gana en Difícil", "completed": first_best >= 1, "hint": "La primera recreativa está en el pasillo derecho."})
-	if second_arcade_discovered:
+		objectives.append({
+			"id": "arcade_normal", "title": "¿Tienen consolas? — Normal",
+			"description": "Supera Rescata el carrete en Normal o Difícil.",
+			"hint": "Busca «Rescata el carrete» en el pasillo derecho. Repara al menos 36 fotogramas y termina la proyección en Normal. Una victoria en Difícil también cuenta.",
+			"progress": "Completado" if first_best >= 0 else "Pendiente", "completed": first_best >= 0,
+		})
+		objectives.append({
+			"id": "arcade_found", "title": "¿Tienen consolas? — Difícil",
+			"description": "Supera Rescata el carrete en Difícil.",
+			"hint": "Juega a «Rescata el carrete» en Difícil. Repara al menos 50 fotogramas y conserva una vida hasta que termine el cuarto acto. Desbloquea Sacos cerrados y consigue su primer nivel gratis.",
+			"progress": "Completado" if first_best >= 1 else "Pendiente", "completed": first_best >= 1,
+		})
+	if second_arcade_discovered or include_hidden:
 		var second_best := get_arcade_best_difficulty(ARCADE_LAST_USHER)
-		objectives.append({"id": "arcade_second_normal", "title": "¡¿Otra consola más?! — Normal", "description": "Supera El último acomodador en Normal o Difícil.", "progress": "Completado" if second_best >= 0 else "Gana en Normal o Difícil", "completed": second_best >= 0, "hint": "La segunda recreativa está en el pasillo izquierdo."})
-		objectives.append({"id": "arcade_second", "title": "¡¿Otra consola más?! — Difícil", "description": "Supera El último acomodador en Difícil.", "progress": "Completado" if second_best >= 1 else "Gana en Difícil", "completed": second_best >= 1, "hint": "La segunda recreativa está en el pasillo izquierdo."})
+		objectives.append({
+			"id": "arcade_second_normal", "title": "¡¿Otra consola más?! — Normal",
+			"description": "Supera El último acomodador en Normal o Difícil.",
+			"hint": "Busca «El último acomodador» en el pasillo izquierdo. Sobrevive hasta el cuarto acto y derrota al Rey de la Pantalla en Normal o Difícil.",
+			"progress": "Completado" if second_best >= 0 else "Pendiente", "completed": second_best >= 0,
+		})
+		objectives.append({
+			"id": "arcade_second", "title": "¡¿Otra consola más?! — Difícil",
+			"description": "Supera El último acomodador en Difícil.",
+			"hint": "Elige Difícil en «El último acomodador» y derrota al Rey de la Pantalla antes de que se agote el tiempo. Desbloquea El ojo que todo lo ve y consigue su primer nivel gratis.",
+			"progress": "Completado" if second_best >= 1 else "Pendiente", "completed": second_best >= 1,
+		})
 	objectives.append({
 		"id": "movies_reactivated",
 		"title": "Reactiva la música %d/4" % _get_standard_movie_activation_count(),
 		"description": "Haz que vuelva a sonar la música en las cuatro salas.",
 		"progress": "%d / 4" % _get_standard_movie_activation_count(),
 		"completed": _get_standard_movie_activation_count() >= STANDARD_MOVIE_ROOM_IDS.size(),
-		"hint": "Las palancas están en la sala del manager, al fondo del pasillo.",
+		"hint": "Cada sala tiene una palanca en el despacho del mánager. Al dejar una sala al 100 % de limpieza, ya puedes levantar la suya. Levanta las cuatro para que vuelva la música a todo el cine.",
 	})
 	var room_two_percent: float = get_room_clean_percent(&"room_02") if int(room_trash_totals.get("room_02", 0)) > 0 else 0.0
-	objectives.append({"id":"room_03_clean","title":"Limpia la Sala 3","description":"La sala de acción está completamente limpia.","progress":"Progreso: %.2f %%" % get_room_clean_percent(&"room_03"),"completed":is_room_fully_clean(&"room_03"),"hint":""})
+	var room_three_percent: float = get_room_clean_percent(&"room_03") if int(room_trash_totals.get("room_03", 0)) > 0 else 0.0
+	objectives.append({
+		"id": "room_03_clean", "title": "Limpia la Sala 3",
+		"description": "Recoge toda la basura de la sala de acción.",
+		"hint": "Para abrir la sala de acción, alcanza el 95 % de limpieza en la Sala 1, el pasillo derecho y el despacho del mánager. Una vez dentro, recoge toda la basura hasta llegar al 100 %.",
+		"progress": "Completado" if is_room_fully_clean(&"room_03") else "Progreso: %.2f %%" % room_three_percent,
+		"completed": is_room_fully_clean(&"room_03"),
+	})
 	objectives.append({
 		"id": "room_02_clean",
 		"title": "Limpia la Sala 2",
-		"description": "La sala de romance está completamente limpia.",
+		"description": "Recoge toda la basura de la sala romántica.",
 		"progress": "Completado" if is_room_fully_clean(&"room_02") else "Progreso: %.2f %%" % room_two_percent,
 		"completed": is_room_fully_clean(&"room_02"),
-		"hint": "",
+		"hint": "Revisa las filas de butacas y los pasillos de la sala romántica. Cada residuo que recoges suma al porcentaje de la sala, hasta que el último la deja al 100 %.",
 	})
-	if lobby_unlocked:
+	if lobby_unlocked or include_hidden:
 		var lobby_percent: float = get_room_clean_percent(&"lobby") if int(room_trash_totals.get("lobby", 0)) > 0 else 0.0
 		objectives.append({
 			"id": "lobby_clean",
@@ -1238,9 +1460,9 @@ func get_cinema_objectives() -> Array[Dictionary]:
 			"description": "Deja el centro del cine completamente limpio. El ala izquierda se abre al 95 %.",
 			"progress": "Completado" if is_room_fully_clean(&"lobby") else "Progreso: %.2f %%" % lobby_percent,
 			"completed": is_room_fully_clean(&"lobby"),
-			"hint": "",
+			"hint": "Recoge los residuos del vestíbulo. Al llegar al 95 % se abre el ala izquierda. Puedes seguir limpiando o volver después a por lo que falte para el 100 %.",
 		})
-	if right_corridor_unlocked:
+	if right_corridor_unlocked or include_hidden:
 		var room_four_percent: float = get_room_clean_percent(&"room_04") if int(room_trash_totals.get("room_04", 0)) > 0 else 0.0
 		objectives.append({
 			"id": "room_04_clean",
@@ -1248,18 +1470,18 @@ func get_cinema_objectives() -> Array[Dictionary]:
 			"description": "Recoge la basura de la sala de miedo.",
 			"progress": "Completado" if is_room_fully_clean(&"room_04") else "Progreso: %.2f %%" % room_four_percent,
 			"completed": is_room_fully_clean(&"room_04"),
-			"hint": "",
+			"hint": "Cuando se abra el ala izquierda, entra en la sala de miedo y revisa el suelo entre las butacas. El objetivo se completa al recoger el último residuo y alcanzar el 100 %.",
 		})
 	for index in STANDARD_MOVIE_ROOM_IDS.size():
 		var room_id: StringName = STANDARD_MOVIE_ROOM_IDS[index]
-		if is_room_activated(room_id):
+		if is_room_activated(room_id) or include_hidden:
 			objectives.append({
 				"id": "movie_watched_%s" % room_id,
 				"title": "Disfruta de la música",
 				"description": "Sala %d - Escucha la música completa sentado" % (index + 1),
-				"progress": "Sala %d - %s" % [index + 1, "Completado" if is_movie_watched(room_id) else "Escucha la música completa sentado"],
+				"progress": "Sala %d - %s" % [index + 1, "Completado" if is_movie_watched(room_id) else "Pendiente"],
 				"completed": is_movie_watched(room_id),
-				"hint": "",
+				"hint": "Siéntate en una butaca de la Sala %d y escucha su canción hasta que se llene la barra de la nota musical. Si te levantas antes, la escucha vuelve a empezar." % (index + 1),
 			})
 	return objectives
 
@@ -1270,14 +1492,6 @@ func _get_standard_movie_activation_count() -> int:
 		if is_room_activated(room_id):
 			count += 1
 	return count
-
-
-func get_found_lost_item_count() -> int:
-	return 0 if lost_item_state == "available" else 1
-
-
-func get_total_lost_item_count() -> int:
-	return ROOM_LOST_ITEM_TOTAL
 
 
 func get_document_definitions(found_only: bool = false) -> Array[Dictionary]:
@@ -1439,7 +1653,7 @@ func discover_recording(recording_id: String) -> bool:
 	if not RecordingCatalog.has_definition(recording_id) or is_recording_found(recording_id):
 		return false
 	_found_recording_ids[recording_id] = true
-	_save_progress()
+	_save_dirty = true
 	recording_found.emit(recording_id)
 	state_changed.emit()
 	return true
@@ -1449,7 +1663,7 @@ func mark_recording_heard(recording_id: String) -> void:
 	if not is_recording_found(recording_id) or is_recording_heard(recording_id):
 		return
 	_heard_recording_ids[recording_id] = true
-	_save_progress()
+	_save_dirty = true
 	state_changed.emit()
 
 
@@ -1531,38 +1745,6 @@ func _sync_collectible_definition_state(collectible_id: String) -> void:
 	definition["viewed"] = _viewed_collectible_ids.has(collectible_id)
 
 
-func collect_lost_item(item: Node) -> bool:
-	if lost_item_state != "available" or item == null or item.definition == null: return false
-	held_lost_items.append(String(item.definition.id))
-	lost_item_state = "carried"
-	item.collect()
-	lost_item_collected.emit()
-	_save_progress()
-	state_changed.emit()
-	return true
-
-
-func destroy_lost_item(item: Node) -> bool:
-	if lost_item_state != "available" or item == null or item.definition == null: return false
-	coins -= int(item.definition.destruction_penalty)
-	lost_item_state = "destroyed"
-	item.collect()
-	notification_requested.emit("Era un objeto perdido: -%d monedas." % int(item.definition.destruction_penalty))
-	_save_progress()
-	state_changed.emit()
-	return true
-
-
-func deposit_lost_items() -> bool:
-	if lost_item_state != "carried" or held_lost_items.is_empty(): return false
-	held_lost_items.clear()
-	lost_item_state = "returned"
-	coins += int(WATCH_DEFINITION.return_reward)
-	_save_progress()
-	state_changed.emit()
-	return true
-
-
 func get_upgrade_level(branch_id: StringName) -> int:
 	return int(upgrade_levels.get(String(branch_id), 0))
 
@@ -1572,6 +1754,7 @@ func get_upgrade_state(branch_id: StringName) -> Dictionary:
 	if state.is_empty():
 		return state
 	state["current_level"] = get_upgrade_level(branch_id)
+	state["arcade_requirement"] = get_upgrade_unlock_requirement(branch_id)
 	state["max_level"] = (state.get("costs", []) as Array).size()
 	state["owned_tool_required"] = String(state.get("tool", ""))
 	state["icon_path"] = "res://assets/ui/icons/upgrades/%s.svg" % String(state.get("icon", ""))
@@ -1588,6 +1771,8 @@ func has_upgrade(upgrade_id: StringName) -> bool:
 func can_purchase_upgrade(branch_id: StringName) -> bool:
 	var branch := UpgradeCatalog.get_branch(branch_id)
 	if branch.is_empty(): return false
+	if bool(branch.get("automatic", false)): return false
+	if not get_upgrade_unlock_requirement(branch_id).is_empty(): return false
 	var tool_id := String(branch.get("tool", ""))
 	if not tool_id.is_empty() and not owns_tool(StringName(tool_id)): return false
 	var level := get_upgrade_level(branch_id)
@@ -1598,6 +1783,13 @@ func can_purchase_upgrade(branch_id: StringName) -> bool:
 func purchase_upgrade(branch_id: StringName) -> bool:
 	var branch := UpgradeCatalog.get_branch(branch_id)
 	if branch.is_empty(): return false
+	if bool(branch.get("automatic", false)):
+		notification_requested.emit("Completa las salas al 100 % para aumentar el valor de reciclaje.")
+		return false
+	var requirement := get_upgrade_unlock_requirement(branch_id)
+	if not requirement.is_empty():
+		notification_requested.emit("Supera %s en Difícil para desbloquear esta mejora." % requirement)
+		return false
 	var tool_id := String(branch.get("tool", ""))
 	if not tool_id.is_empty() and not owns_tool(StringName(tool_id)):
 		notification_requested.emit("Compra esta herramienta en la mesa del manager.")
@@ -1613,8 +1805,12 @@ func purchase_upgrade(branch_id: StringName) -> bool:
 		return false
 	coins -= cost
 	upgrade_levels[String(branch_id)] = level + 1
+	var arcade_grants := _grant_arcade_rewards()
 	_apply_upgrades()
-	notification_requested.emit("Mejora comprada: %s %s." % [branch.title, _roman(level + 1)])
+	var message := "Mejora comprada: %s %s." % [branch.title, _roman(level + 1)]
+	for objective_id in arcade_grants:
+		message += "\nPremio de recreativa: " + get_arcade_reward_text(objective_id)
+	notification_requested.emit(message)
 	_save_progress()
 	state_changed.emit()
 	$UpgradePurchaseAudio.play()
@@ -1640,7 +1836,11 @@ func purchase_tool(tool_id: StringName) -> bool:
 		equipped_tool = key
 		_vacuum_charge = vacuum_battery
 		_vacuum_initialized = true
-	notification_requested.emit("Herramienta comprada: %s." % tool.title)
+	if cost == 0:
+		var controls = get_node("/root/UserSettings").controls
+		notification_requested.emit("%s equipada · [%s] Barrer · [%s] Cambiar herramienta" % [tool.title, controls.label("collect_item"), controls.label("cycle_tool")])
+	else:
+		notification_requested.emit("Herramienta comprada: %s." % tool.title)
 	_save_progress()
 	state_changed.emit()
 	return true
@@ -1692,7 +1892,7 @@ func explain_exit_requirements() -> void:
 func get_objective_text() -> String:
 	if is_room_fully_clean(&"room_01"): return "Sala 1 limpia al 100 % — salida abierta"
 	if is_exit_unlocked(): return "Salida abierta — termina de limpiar o avanza"
-	if get_clean_percent() == 0: return "Limpia la sala al 100 % · TAB abre el diario"
+	if get_clean_percent() == 0: return "Limpia la sala al 100 %% · %s abre el diario" % get_node("/root/UserSettings").controls.label("upgrade_menu")
 	return "Limpia la sala al 100 % · Salida al 95 %"
 
 
@@ -1701,6 +1901,11 @@ func _apply_upgrades() -> void:
 	pickup_cooldown = _branch_value(&"quick_hands")
 	bag_capacity = roundi(_branch_value(&"reinforced_bag"))
 	manual_pickup_count = roundi(_branch_value(&"multi_pickup"))
+	var multi_branch := UpgradeCatalog.get_branch(&"multi_pickup")
+	var multi_level := get_upgrade_level(&"multi_pickup")
+	manual_pickup_radius = UpgradeCatalog.get_level_modifier(multi_branch, "neighbor_radius", multi_level, 1.15)
+	vacuum_cone_dot = cos(deg_to_rad(UpgradeCatalog.get_level_modifier(multi_branch, "cone_angle", multi_level, rad_to_deg(acos(VACUUM_CONE_DOT)))))
+	pickup_animation_scale = UpgradeCatalog.get_level_modifier(UpgradeCatalog.get_branch(&"quick_hands"), "animation_scale", get_upgrade_level(&"quick_hands"), 1.0)
 	manual_reach = _branch_value(&"manual_reach")
 	max_active_sacks = roundi(_branch_value(&"sealed_bags"))
 	recycle_multiplier = roundi(_branch_value(&"recycle_value"))
@@ -1825,7 +2030,7 @@ func _attract_with_vacuum(player: PlayerController, delta: float) -> void:
 		# Aim from the eye, not the offset nozzle: a pulled object can pass
 		# behind the nozzle before reaching the player's capture sphere.
 		var view_offset: Vector3 = candidate.global_position - camera.global_position
-		if view_offset.length_squared() > 0.000001 and view_offset.normalized().dot(forward) < VACUUM_CONE_DOT:
+		if view_offset.length_squared() > 0.000001 and view_offset.normalized().dot(forward) < vacuum_cone_dot:
 			continue
 		# Los asientos tienen colisiones completas y pueden tapar un objeto que está
 		# sobre o bajo ellos. Es basura accesible, así que no dejamos que esos asientos
@@ -1880,22 +2085,54 @@ func try_use_active_ability(ability_index: int) -> bool:
 
 
 func _activate_all_seeing_eye() -> bool:
-	if get_ability_cooldown_remaining(&"all_seeing_eye") > 0.0:
+	if _all_seeing_active_remaining > 0.0:
 		return false
 	var level := get_upgrade_level(&"all_seeing_eye")
 	var branch := UpgradeCatalog.get_branch(&"all_seeing_eye")
 	if level <= 0 or branch.is_empty():
 		return false
+	var now := Time.get_unix_time_from_system()
+	var available_key := ""
+	for key in _eye_charge_keys():
+		if float(ability_ready_at_unix.get(key, 0.0)) <= now:
+			available_key = key
+			break
+	if available_key.is_empty():
+		return false
 	_all_seeing_active_remaining = UpgradeCatalog.get_value(branch, level)
 	_all_seeing_room_id = _get_player_room_id()
-	ability_ready_at_unix["all_seeing_eye"] = (
-		Time.get_unix_time_from_system()
-		+ UpgradeCatalog.get_ability_cooldown(branch, level)
-	)
+	_all_seeing_persistent = level >= 3 and not is_room_fully_clean(_all_seeing_room_id) and are_required_areas_clean([_all_seeing_room_id], 95)
+	ability_ready_at_unix[available_key] = now + UpgradeCatalog.get_ability_cooldown(branch, level)
 	_set_all_seeing_reveal(true, _all_seeing_room_id)
-	_save_dirty = true
+	_save_progress()
 	state_changed.emit()
 	return true
+
+
+func _update_eye_effect(delta: float) -> void:
+	if _all_seeing_active_remaining <= 0.0:
+		return
+	if _all_seeing_persistent:
+		if not is_room_fully_clean(_all_seeing_room_id):
+			return
+		_all_seeing_persistent = false
+		_all_seeing_active_remaining = 0.0
+		_save_dirty = true
+	else:
+		_all_seeing_active_remaining = maxf(0.0, _all_seeing_active_remaining - delta)
+	if is_zero_approx(_all_seeing_active_remaining):
+		_set_all_seeing_reveal(false)
+		_all_seeing_room_id = &""
+		state_changed.emit()
+
+
+func _eye_charge_keys() -> Array[String]:
+	var keys: Array[String] = ["all_seeing_eye"]
+	var branch := UpgradeCatalog.get_branch(&"all_seeing_eye")
+	var count := roundi(UpgradeCatalog.get_level_modifier(branch, "charges", get_upgrade_level(&"all_seeing_eye"), 1.0))
+	for index in range(1, count):
+		keys.append("all_seeing_eye_%d" % (index + 1))
+	return keys
 
 
 func _set_all_seeing_reveal(revealed: bool, target_room_id: StringName = &"") -> void:
@@ -1910,22 +2147,12 @@ func _set_all_seeing_reveal(revealed: bool, target_room_id: StringName = &"") ->
 			item.set_all_seeing_revealed(revealed and item_room_id == target_room_id)
 
 
-func _refresh_all_seeing_room() -> void:
-	var current_room_id := _get_player_room_id()
-	if current_room_id == _all_seeing_room_id:
-		return
-	_all_seeing_room_id = current_room_id
-	_set_all_seeing_reveal(true, current_room_id)
-
-
 func _on_player_room_changed(room_id: StringName) -> void:
 	if _last_player_room_id == &"room_01" and room_id != &"room_01" and room_completed and not first_room_exit_seen:
 		first_room_exit_seen = true
 		_save_progress()
 		state_changed.emit()
 	_last_player_room_id = room_id
-	if _all_seeing_active_remaining > 0.0:
-		_refresh_all_seeing_room()
 
 
 func _get_player_room_id() -> StringName:
@@ -1936,6 +2163,14 @@ func _get_player_room_id() -> StringName:
 
 
 func get_ability_cooldown_remaining(ability_id: StringName) -> float:
+	if ability_id == &"all_seeing_eye":
+		if get_upgrade_level(ability_id) <= 0:
+			return 0.0
+		var now := Time.get_unix_time_from_system()
+		var remaining := INF
+		for key in _eye_charge_keys():
+			remaining = minf(remaining, maxf(0.0, float(ability_ready_at_unix.get(key, 0.0)) - now))
+		return remaining
 	var ready_at := float(ability_ready_at_unix.get(String(ability_id), 0.0))
 	return maxf(0.0, ready_at - Time.get_unix_time_from_system())
 
@@ -1957,9 +2192,19 @@ func get_active_ability_states() -> Array[Dictionary]:
 		if upgrade_id == &"sealed_bags":
 			state["count"] = get_active_sack_count()
 			state["maximum"] = max_active_sacks
+			state["auto_seal"] = auto_seal_enabled and get_upgrade_level(upgrade_id) >= 5
 		else:
 			state["cooldown_remaining"] = get_ability_cooldown_remaining(upgrade_id)
 			state["active_remaining"] = _all_seeing_active_remaining
+			state["persistent"] = _all_seeing_persistent
+			var charge_keys := _eye_charge_keys()
+			var now := Time.get_unix_time_from_system()
+			var available := 0
+			for key in charge_keys:
+				if float(ability_ready_at_unix.get(key, 0.0)) <= now:
+					available += 1
+			state["charges"] = available
+			state["max_charges"] = charge_keys.size()
 		result.append(state)
 	return result
 
@@ -2225,15 +2470,6 @@ func _get_visible_seat_tier_height(z: float) -> float:
 	return tier_height
 
 
-func _spawn_lost_item_if_needed() -> void:
-	if lost_item_state != "available": return
-	var item := LOST_ITEM_SCENE.instantiate()
-	item.name = "CheapWatch"
-	item.definition = WATCH_DEFINITION
-	item.position = Vector3(0.75, 0.16, -0.4)
-	lost_items.add_child(item)
-
-
 func _spawn_saved_sacks() -> void:
 	for entry in _saved_sacks:
 		if not entry is Dictionary: continue
@@ -2280,19 +2516,106 @@ func _validate_restored_sack(sack: SealedBag) -> void:
 	sack.sleeping = false
 
 
+func prepare_ending_checkpoint() -> void:
+	if not is_recording_heard("18") or ending_checkpoint_ready:
+		return
+	ending_checkpoint_ready = true
+	_save_dirty = true
+
+
+func complete_palace_ending() -> void:
+	if not ending_checkpoint_ready:
+		return
+	ending_completed = true
+	_clock_stopped = true
+	get_node("/root/UserSettings").mark_game_completed()
+	_save_dirty = true
+
+
+func get_ending_statistics() -> Dictionary:
+	var trash_total := 0
+	var trash_collected := 0
+	for room_id in room_trash_totals:
+		var count := int(room_trash_totals[room_id])
+		trash_total += count
+		trash_collected += clampi(count - int(room_trash_remaining.get(room_id, count)), 0, count)
+	var clean_rooms := 0
+	var music_count := 0
+	for room_id in STANDARD_MOVIE_ROOM_IDS:
+		clean_rooms += int(is_room_fully_clean(room_id))
+		music_count += int(is_movie_watched(room_id))
+	var upgrade_total := 0
+	var upgrade_count := 0
+	for branch in UpgradeCatalog.BRANCHES:
+		var levels: int = branch.costs.size()
+		upgrade_total += levels
+		upgrade_count += clampi(get_upgrade_level(StringName(branch.id)), 0, levels)
+	var tool_count := 0
+	for tool_id in UpgradeCatalog.TOOL_DEFINITIONS:
+		tool_count += int(owns_tool(StringName(tool_id)))
+	var objectives := get_cinema_objectives(true)
+	var objective_count := int(is_room_fully_clean(&"room_01"))
+	objective_count += int(get_found_document_count() >= get_total_document_count())
+	objective_count += int(get_found_collectible_count() >= get_total_collectible_count())
+	for objective in objectives:
+		objective_count += int(bool(objective.completed))
+	var figures := 0
+	var photos := 0
+	for definition in collectible_definitions:
+		if not bool(definition.get("found", false)):
+			continue
+		if definition.get("display_type", "") == "photo":
+			photos += 1
+		else:
+			figures += 1
+	var heard := 0
+	for definition in RecordingCatalog.DEFINITIONS:
+		heard += int(is_recording_heard(String(definition.id)))
+	var reel := get_arcade_best_difficulty(ARCADE_REEL_RESCUE)
+	var usher := get_arcade_best_difficulty(ARCADE_LAST_USHER)
+	return {
+		"seconds": playtime_seconds, "partial": statistics_partial,
+		"earned": money_earned, "balance": coins,
+		"trash": [trash_collected, trash_total],
+		"rooms": [clean_rooms, STANDARD_MOVIE_ROOM_IDS.size()],
+		"music": [music_count, STANDARD_MOVIE_ROOM_IDS.size()],
+		"upgrades": [upgrade_count, upgrade_total],
+		"tools": [tool_count, UpgradeCatalog.TOOL_DEFINITIONS.size()],
+		"objectives": [objective_count, objectives.size() + 3],
+		"notes": [get_found_document_count(), get_total_document_count()],
+		"figures": [figures, CollectibleCatalog.FIGURE_TOTAL],
+		"photos": [photos, CollectibleCatalog.TOTAL_SLOTS - CollectibleCatalog.FIGURE_TOTAL],
+		"recordings": [heard, RecordingCatalog.DEFINITIONS.size()],
+		"arcades": [int(reel >= 0) + int(usher >= 0), 2],
+		"arcade_reel": reel, "arcade_usher": usher,
+	}
+
+
 func _serialize_progress() -> String:
 	_save_dirty = false
 	_autosave_elapsed = 0.0
+	_playtime_at_last_save = playtime_seconds
 	var sacks: Array[Dictionary] = []
 	for sack in sealed_bags.get_children():
-		if sack.has_method("serialize") and not bool(sack.delivered): sacks.append(sack.serialize())
+		if not sack.has_method("serialize"):
+			continue
+		if not bool(sack.delivered) or sack.is_absorbing():
+			var data: Dictionary = sack.serialize()
+			# Absorption pays only when the animation finishes. Preserve any
+			# unpaid sack in snapshots taken during that short animation.
+			data.delivered = false
+			sacks.append(data)
 	var saved_wall_hits: Array = []
 	for point in final_wall_hit_points:
 		saved_wall_hits.append([point.x, point.y])
 	var data := {
 		"version": SAVE_VERSION,
 		"coins": coins,
+		"money_earned": money_earned,
+		"playtime_seconds": playtime_seconds,
+		"statistics_partial": statistics_partial,
 		"upgrade_levels": upgrade_levels,
+		"auto_seal_enabled": auto_seal_enabled,
 		"purchased_tools": purchased_tools,
 		"equipped_tool": equipped_tool,
 		"room_completed": room_completed,
@@ -2302,14 +2625,15 @@ func _serialize_progress() -> String:
 		"arcade_discovered": arcade_discovered,
 		"second_arcade_discovered": second_arcade_discovered,
 		"arcade_best_difficulty": arcade_best_difficulty,
+		"arcade_upgrade_rewards": arcade_upgrade_rewards,
 		"lobby_unlocked": lobby_unlocked,
 		"right_corridor_unlocked": right_corridor_unlocked,
 		"hammer_taken": hammer_taken,
 		"final_wall_damage": final_wall_damage,
 		"final_wall_open": final_wall_open,
+		"ending_checkpoint_ready": ending_checkpoint_ready,
+		"ending_completed": ending_completed,
 		"final_wall_hit_points": saved_wall_hits,
-		"lost_item_state": lost_item_state,
-		"held_lost_items": held_lost_items,
 		"bag_units": bag_volume,
 		"pending_base_value": _pending_base_value,
 		"bag_contents": bag_contents,
@@ -2321,7 +2645,7 @@ func _serialize_progress() -> String:
 		"carried_sack": carried_sack,
 		"sealed_sacks": sacks,
 		"trash_layout_seed": _trash_layout_seed,
-		"trash_layout_revision": Rules.TRASH_LAYOUT_REVISION,
+		"trash_layout_revision": trash_layout_revision,
 		"documents_found": _sorted_ids(_found_document_ids),
 		"documents_read": _sorted_ids(_read_document_ids),
 		"last_selected_document_id": last_selected_document_id,
@@ -2331,6 +2655,7 @@ func _serialize_progress() -> String:
 		"recordings_found": _sorted_ids(_found_recording_ids),
 		"recordings_heard": _sorted_ids(_heard_recording_ids),
 		"ability_ready_at_unix": ability_ready_at_unix,
+		"eye_persistent_room": String(_all_seeing_room_id) if _all_seeing_persistent else "",
 		"trash_bin_guidance_triggered": trash_bin_guidance_triggered,
 		"trash_bin_guidance_completed": trash_bin_guidance_completed,
 		"world_trash_collected": _sorted_ids(_collected_world_trash_ids),
@@ -2416,11 +2741,14 @@ func _load_progress() -> void:
 	legacy_layout_pending = version < 14 or bool(parsed.get("legacy_layout_pending", false))
 	loaded_save = true
 	coins = int(parsed.get("coins", 0))
+	money_earned = maxi(0, int(parsed.get("money_earned", 0)))
+	playtime_seconds = maxf(0.0, float(parsed.get("playtime_seconds", 0.0)))
+	_playtime_at_last_save = playtime_seconds
+	statistics_partial = version < 17 or bool(parsed.get("statistics_partial", false))
 	room_completed = bool(parsed.get("room_completed", false))
-	lost_item_state = String(parsed.get("lost_item_state", "available"))
-	for item_id in parsed.get("held_lost_items", []): held_lost_items.append(String(item_id))
 	if version >= 2:
 		upgrade_levels = parsed.get("upgrade_levels", {}).duplicate()
+		auto_seal_enabled = bool(parsed.get("auto_seal_enabled", false))
 		purchased_tools = parsed.get("purchased_tools", {}).duplicate()
 		equipped_tool = String(parsed.get("equipped_tool", ""))
 		# Migrate saves from the retired grabber and from the period where Boti
@@ -2437,7 +2765,10 @@ func _load_progress() -> void:
 		legacy_bag_units = int(parsed.get("legacy_bag_units", bag_volume if version < 14 else 0))
 		claimed_objective_rewards = parsed.get("claimed_objective_rewards", {}).duplicate()
 		moved_trash = parsed.get("moved_trash", {}).duplicate()
-		if int(parsed.get("trash_layout_revision",0)) < Rules.TRASH_LAYOUT_REVISION:
+		# Keep the distribution of in-progress runs, including their moved pieces.
+		var saved_layout := int(parsed.get("trash_layout_revision", 0))
+		trash_layout_revision = 2 if saved_layout == 2 else Rules.TRASH_LAYOUT_REVISION
+		if saved_layout < 2:
 			# Reposition only remaining trash from the old floating piles. Retired
 			# IDs, bag contents, money and progression remain untouched.
 			moved_trash.clear()
@@ -2466,6 +2797,12 @@ func _load_progress() -> void:
 				var best := int(saved_arcade_results.get(arcade_id, -1))
 				if best in [0, 1]:
 					arcade_best_difficulty[arcade_id] = best
+		var saved_arcade_rewards = parsed.get("arcade_upgrade_rewards", {})
+		if saved_arcade_rewards is Dictionary:
+			for objective_id in ARCADE_REWARDS:
+				var result = saved_arcade_rewards.get(objective_id, {})
+				if result is Dictionary and not UpgradeCatalog.get_branch(StringName(result.get("branch", ""))).is_empty():
+					arcade_upgrade_rewards[objective_id] = result
 	else:
 		# Preserve old Normal/Difficult victories before retiring poster IDs.
 		for arcade_id in [ARCADE_REEL_RESCUE, ARCADE_LAST_USHER]:
@@ -2482,6 +2819,17 @@ func _load_progress() -> void:
 		_save_dirty = true
 	if version >= 5:
 		ability_ready_at_unix = parsed.get("ability_ready_at_unix", {}).duplicate()
+		if get_upgrade_level(&"all_seeing_eye") > 0:
+			var eye_branch := UpgradeCatalog.get_branch(&"all_seeing_eye")
+			var latest_ready := Time.get_unix_time_from_system() + UpgradeCatalog.get_ability_cooldown(eye_branch, get_upgrade_level(&"all_seeing_eye"))
+			for charge_key in _eye_charge_keys():
+				if ability_ready_at_unix.has(charge_key):
+					ability_ready_at_unix[charge_key] = minf(float(ability_ready_at_unix[charge_key]), latest_ready)
+		var saved_eye_room := StringName(parsed.get("eye_persistent_room", ""))
+		if get_upgrade_level(&"all_seeing_eye") >= 3 and not saved_eye_room.is_empty():
+			_all_seeing_room_id = saved_eye_room
+			_all_seeing_persistent = true
+			_all_seeing_active_remaining = _branch_value(&"all_seeing_eye")
 	if version >= 6:
 		trash_bin_guidance_triggered = bool(parsed.get("trash_bin_guidance_triggered", false))
 		trash_bin_guidance_completed = bool(parsed.get("trash_bin_guidance_completed", false))
@@ -2530,6 +2878,10 @@ func _load_progress() -> void:
 		# Version 12 stored only hit count; retain that progress with central craters.
 		while final_wall_hit_points.size() < final_wall_damage:
 			final_wall_hit_points.append(Vector2(1.2, 0.0))
+	if version >= 16:
+		# Restore after recordings: a checkpoint requires the heard farewell.
+		ending_checkpoint_ready = bool(parsed.get("ending_checkpoint_ready", false)) and is_recording_heard("18")
+		ending_completed = ending_checkpoint_ready and bool(parsed.get("ending_completed", false))
 	if version < 14:
 		_legacy_reward_baseline = true
 		var refund := 1600 if bool(purchased_tools.get("boti", false)) else 0
@@ -2551,6 +2903,8 @@ func _check_monetary_objectives() -> void:
 	var completed := {"room_01_clean":is_room_fully_clean(&"room_01"), "documents_found":get_found_document_count() >= 12,
 		"collectibles_found":get_total_collectible_count() > 0 and get_found_collectible_count() >= get_total_collectible_count()}
 	for objective in get_cinema_objectives():
+		if ARCADE_REWARDS.has(objective.id):
+			continue
 		completed[String(objective.id)] = bool(objective.completed)
 	var paid := 0
 	for objective_id in completed:
@@ -2563,6 +2917,7 @@ func _check_monetary_objectives() -> void:
 	_legacy_reward_baseline = false
 	if paid > 0:
 		coins += paid
+		money_earned += paid
 		coin_rewarded.emit(paid, _get_trash_bin_position())
 		notification_requested.emit("Objetivo completado: +%s monedas" % format_money(paid))
 		_save_progress()
@@ -2580,7 +2935,8 @@ func sweep_with_broom() -> bool:
 	var center := player.global_position + forward * 0.95
 	var registry := get_tree().get_first_node_in_group("dense_trash_registry")
 	if registry != null:
-		registry.sweep(center, forward, broom_width, player)
+		var gather := get_upgrade_level(&"broom_speed") >= 2 and get_upgrade_level(&"broom_width") >= 2
+		registry.sweep(center, forward, broom_width, player, gather)
 	if DisplayServer.get_name() != "headless" and has_node("BroomSweepAudio"):
 		$BroomSweepAudio.play()
 	broom_swept.emit()
@@ -2589,7 +2945,7 @@ func sweep_with_broom() -> bool:
 
 func _exit_tree() -> void:
 	_finish_save_task(true)
-	if _save_dirty and is_instance_valid(sealed_bags):
+	if (_save_dirty or playtime_seconds - _playtime_at_last_save >= 1.0) and is_instance_valid(sealed_bags):
 		_save_progress()
 
 
@@ -2597,7 +2953,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and is_node_ready():
 		stop_deposit()
 		_finish_save_task(true)
-		if _save_dirty: _save_progress()
+		if _save_dirty or playtime_seconds > _playtime_at_last_save: _save_progress()
 
 
 func _get_save_path() -> String:

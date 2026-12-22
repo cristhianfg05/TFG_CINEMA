@@ -147,6 +147,8 @@ func get_interaction_prompt() -> String:
 	if manager and not manager.carried_sack.is_empty():
 		return "Acerca el saco para reciclarlo"
 	if manager and manager.bag_volume > 0:
+		if manager.get_upgrade_level(&"sealed_bags") >= 3:
+			return "[E] Vaciar bolsa (%d uds.)" % manager.bag_volume
 		return "Mantén E — Entregar basura (%d uds.)" % manager.bag_volume
 	return "Bolsa vacía"
 
@@ -233,7 +235,7 @@ func get_deposit_flight_point(start: Vector3, end: Vector3, progress: float) -> 
 	var control := (start+end)*.5+Vector3.UP*clampf(start.distance_to(end)*.4,.35,.6)
 	return start.bezier_interpolate(control,control,end,progress)
 
-func play_unit_deposit(definition_id: String = "") -> void:
+func play_unit_deposit(definition_id: String = "", duration := 0.55, play_sound := true, spread := 0.0) -> void:
 	var scrap: Node3D
 	for candidate in _deposit_models.get(definition_id,[]):
 		if not bool(candidate.get_meta("in_use")):
@@ -246,14 +248,13 @@ func play_unit_deposit(definition_id: String = "") -> void:
 		scrap.show()
 		var player := get_tree().get_first_node_in_group("player") as PlayerController
 		var start := get_absorption_point()+global_basis.z*.8+Vector3.UP*.45
-		if player: start=player.camera.to_global(Vector3(.28,-.38,-.70))
+		if player: start=player.camera.to_global(Vector3(.28 + spread,-.38,-.70))
 		var end := global_position+Vector3.UP*UNIT_DEPOSIT_HEIGHT
 		var initial_rotation := Vector3(.12,randf()*TAU,-.18)
 		scrap.global_position=start
 		scrap.rotation=initial_rotation
 		scrap.set_meta("flight_start",start)
 		scrap.set_meta("flight_end",end)
-		var duration := .55
 		var flight := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		flight.tween_method(func(t: float):
 			scrap.global_position=get_deposit_flight_point(start,end,t)
@@ -263,8 +264,8 @@ func play_unit_deposit(definition_id: String = "") -> void:
 			scrap.hide()
 			scrap.set_meta("in_use",false)
 			_unit_visuals-=1
-			if is_instance_valid(_manager): _manager.play_unit_deposit_feedback())
-	elif _manager != null:
+			if play_sound and is_instance_valid(_manager): _manager.play_unit_deposit_feedback())
+	elif play_sound and _manager != null:
 		_manager.play_unit_deposit_feedback()
 	$Model.scale = _model_base_scale * Vector3(1.02, 0.96, 1.02)
 	if _deposit_animation_running:

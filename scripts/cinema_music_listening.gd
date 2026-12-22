@@ -1,5 +1,7 @@
 extends Node
 
+signal listening_progress(elapsed: float, duration: float)
+
 var _manager: GameplayManager
 var _room: StringName = &""
 var _elapsed := 0.0
@@ -23,7 +25,8 @@ func _process(delta: float) -> void:
 	var loop_duration: float = audio.get_music_loop_duration()
 	if loop_duration <= 0.0:
 		return
-	_elapsed += delta
+	_elapsed = minf(_elapsed + delta, loop_duration)
+	listening_progress.emit(_elapsed, loop_duration)
 	if _elapsed >= loop_duration:
 		# Keep the existing objective/save IDs so completed rewards survive the update.
 		_manager.mark_movie_watched(_room)
@@ -37,3 +40,4 @@ func _on_sat(room_id: StringName, _seat_id: StringName) -> void:
 func _on_stood(_room_id: StringName, _seat_id: StringName) -> void:
 	_room = &""
 	_elapsed = 0.0
+	listening_progress.emit(0.0, 0.0)

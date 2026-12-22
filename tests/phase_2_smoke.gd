@@ -13,13 +13,13 @@ func _initialize() -> void:
 func _run() -> void:
 	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
-	_expect(InputMap.has_action("debug_reset"), "Missing debug reset input")
-	_expect(InputMap.has_action("collect_item"), "Missing right-click collection input")
-	var has_right_click := false
+	_expect(not InputMap.has_action("debug_reset"), "Accidental reset input still exists")
+	_expect(InputMap.has_action("collect_item"), "Missing left-click collection input")
+	var has_left_click := false
 	for input_event in InputMap.action_get_events("collect_item"):
-		if input_event is InputEventMouseButton and input_event.button_index == MOUSE_BUTTON_RIGHT:
-			has_right_click = true
-	_expect(has_right_click, "Collection input is not bound to the right mouse button")
+		if input_event is InputEventMouseButton and input_event.button_index == MOUSE_BUTTON_LEFT:
+			has_left_click = true
+	_expect(has_left_click, "Collection input is not bound to the left mouse button")
 	var scene := load("res://scenes/main/main.tscn") as PackedScene
 	_expect(scene != null, "Main scene failed to load")
 	if scene == null:

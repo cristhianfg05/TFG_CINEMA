@@ -1,12 +1,13 @@
 extends SceneTree
 
+var arcade := ArcadeReelRescue.new()
+
 func _initialize() -> void:
 	call_deferred("_run")
 
 
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
-	var arcade := ArcadeReelRescue.new()
 	root.add_child(arcade)
 	await process_frame
 	arcade._screen.visible = true
@@ -18,12 +19,27 @@ func _run() -> void:
 	arcade._mode = ArcadeReelRescue.Mode.HOW_TO
 	await _capture("how_to")
 	arcade._start_run(0)
+	arcade.set_process(false)
 	arcade._stage_banner_time = 0.0
+	arcade._animation_time = 0.8
 	arcade._defects = [
 		{"lane": 0, "y": 92.0, "kind": 0, "bonus": false},
 		{"lane": 2, "y": 118.0, "kind": 1, "bonus": true},
 	]
 	await _capture("gameplay")
+	arcade._defects.append({"lane": 1, "y": 130.9, "kind": 0, "bonus": false})
+	await _capture("early")
+	arcade._try_repair()
+	await _capture("miss")
+	arcade._defects.back().y = 131.0
+	await _capture("edge")
+	arcade._defects.back().y = 143.0
+	await _capture("ready")
+	arcade._try_repair()
+	await _capture("hit")
+	arcade._operator_lane = 2
+	arcade._defects.back().y = 155.0
+	await _capture("bonus")
 	arcade._mode = ArcadeReelRescue.Mode.VICTORY
 	arcade._feedback = "RETO NORMAL SUPERADO"
 	await _capture("victory")
@@ -38,6 +54,7 @@ func _run() -> void:
 
 
 func _capture(label: String) -> void:
+	arcade._screen.queue_redraw()
 	for frame in 3:
 		await process_frame
 	await RenderingServer.frame_post_draw

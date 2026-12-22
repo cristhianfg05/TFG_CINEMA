@@ -1,0 +1,80 @@
+[
+  {
+    "number": "01",
+    "title": "El recuerdo",
+    "seed": 111101,
+    "prompt": "A soft intimate solo felt piano instrumental for the quiet ending of a nostalgic abandoned cinema game. Slow unhurried melody, warm rounded piano notes, gentle simple left hand chords, bittersweet family memories gradually turning hopeful, restrained natural dynamics, clear clean recording, delicate sustained final chord, sparse arrangement, about 65 bpm.",
+    "negative_prompt": "vocals, speech, singing, drums, percussion, harsh treble, distorted piano, static, radio interference, crackle, vinyl noise, hiss, clipping, orchestral climax, dramatic trailer, synthesizer",
+    "model": "Stable Audio 3 Small-Music / same-s",
+    "backend": "local TFLite CPU",
+    "seconds_requested": 40,
+    "steps": 12,
+    "cfg": 2.5,
+    "status": "pending approval",
+    "raw": "audio_source\\raw\\music\\final_piano\\ending_piano_candidate_01.wav",
+    "preview": "audio_source\\generated\\music\\final_piano\\ending_piano_01.wav",
+    "duration": 38.42875283446712,
+    "sample_rate": 44100,
+    "channels": 2,
+    "peak": 0.392486572265625,
+    "rms": 0.06241243705153465,
+    "preview_fades_applied": true,
+    "preview_fades_seconds": {
+      "start": 0.15,
+      "end": 1.5
+    },
+    "loop_status": "One-shot ending preview; loop editing deferred until selection"
+  },
+  {
+    "number": "02",
+    "title": "Salir al sol",
+    "seed": 111102,
+    "prompt": "A gentle warm solo piano instrumental, flowing delicate arpeggios and a simple tender melody, bittersweet but peaceful and hopeful, the feeling of leaving an old family cinema and stepping outside into soft sunlight. Light touch, moderate slow tempo about 72 bpm, clean rounded piano tone, restrained emotion, calm resolving ending.",
+    "negative_prompt": "vocals, speech, singing, drums, percussion, harsh treble, distorted piano, static, radio interference, crackle, vinyl noise, hiss, clipping, orchestral climax, dramatic trailer, synthesizer",
+    "model": "Stable Audio 3 Small-Music / same-s",
+    "backend": "local TFLite CPU",
+    "seconds_requested": 40,
+    "steps": 12,
+    "cfg": 2.5,
+    "status": "approved for ending and credits",
+    "raw": "audio_source\\raw\\music\\final_piano\\ending_piano_candidate_02.wav",
+    "preview": "audio_source\\generated\\music\\final_piano\\ending_piano_02.wav",
+    "duration": 39.21013605442177,
+    "sample_rate": 44100,
+    "channels": 2,
+    "peak": 0.41046142578125,
+    "rms": 0.06974627822637558,
+    "preview_fades_applied": true,
+    "preview_fades_seconds": {
+      "start": 0.15,
+      "end": 1.5
+    },
+    "loop_status": "One-shot ending preview; loop editing deferred until selection"
+  },
+  {
+    "number": "03",
+    "title": "La última luz",
+    "seed": 111103,
+    "prompt": "Very gentle minimal solo piano instrumental for an intimate farewell in an old cinema. A few clear tender upper piano notes answered by soft low chords, long breathing pauses, reflective and nostalgic but comforting, warm natural room resonance, quiet restrained performance about 58 bpm, simple memorable original melody, peaceful sustained ending.",
+    "negative_prompt": "vocals, speech, singing, drums, percussion, harsh treble, distorted piano, static, radio interference, crackle, vinyl noise, hiss, clipping, orchestral climax, dramatic trailer, synthesizer",
+    "model": "Stable Audio 3 Small-Music / same-s",
+    "backend": "local TFLite CPU",
+    "seconds_requested": 40,
+    "steps": 12,
+    "cfg": 2.5,
+    "status": "pending approval",
+    "raw": "audio_source\\raw\\music\\final_piano\\ending_piano_candidate_03.wav",
+    "preview": "audio_source\\generated\\music\\final_piano\\ending_piano_03.wav",
+    "duration": 39.43213151927438,
+    "sample_rate": 44100,
+    "channels": 2,
+    "peak": 0.41302490234375,
+    "rms": 0.06662832945585251,
+    "preview_fades_applied": true,
+    "preview_fades_seconds": {
+      "start": 0.15,
+      "end": 1.5
+    },
+    "loop_status": "One-shot ending preview; loop editing deferred until selection"
+  }
+]

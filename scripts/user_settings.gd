@@ -1,14 +1,17 @@
 extends Node
 
 signal changed
+signal controls_changed
 signal display_confirmation_requested
 signal display_preview_finished
 
 const Catalog := preload("res://resources/settings/settings_catalog.gd")
+var controls := preload("res://resources/settings/control_bindings.gd").new()
 var values: Dictionary = Catalog.DEFAULTS.duplicate()
 var _display_backup: Dictionary = {}
 var _confirmation_timer: Timer
 var _save_timer: Timer
+var _game_completed_once := false
 
 
 func _ready() -> void:
@@ -35,8 +38,26 @@ func settings_path() -> String:
 	return override if not override.is_empty() else "user://cinema_cleaner_settings.cfg"
 
 
+func bind_control_hint(target: Label, action: String, pattern: String) -> void:
+	var refresh := func(): target.text = pattern % controls.label(action)
+	refresh.call()
+	controls_changed.connect(refresh)
+	target.tree_exited.connect(func(): controls_changed.disconnect(refresh), CONNECT_ONE_SHOT)
+
+
 func get_value(key: String) -> Variant:
 	return values.get(key, Catalog.DEFAULTS.get(key))
+
+
+func has_completed_game() -> bool:
+	return _game_completed_once
+
+
+func mark_game_completed() -> void:
+	if _game_completed_once:
+		return
+	_game_completed_once = true
+	_save_preferences()
 
 
 func set_value(key: String, value: Variant) -> void:
@@ -69,6 +90,11 @@ func _exit_tree() -> void:
 
 
 func reset_section(section: String) -> void:
+	if section == "controls":
+		controls.load_from(ConfigFile.new())
+		_save_preferences()
+		controls_changed.emit()
+		return
 	if not Catalog.SECTIONS.has(section):
 		return
 	for key in Catalog.SECTIONS[section]:
@@ -154,6 +180,8 @@ func _load_preferences() -> void:
 	var config := ConfigFile.new()
 	if config.load(settings_path()) != OK:
 		return
+	controls.load_from(config)
+	_game_completed_once = config.get_value("progress", "game_completed_once", false) == true
 	for key in Catalog.DEFAULTS:
 		values[key] = _sanitize(key, config.get_value("preferences", key, Catalog.DEFAULTS[key]))
 
@@ -161,12 +189,29 @@ func _load_preferences() -> void:
 func _save_preferences() -> void:
 	_save_timer.stop()
 	var config := ConfigFile.new()
+	# This unlock belongs to the player, independently of the single save slot.
+	config.set_value("progress", "game_completed_once", _game_completed_once)
+	for action in controls.current:
+		if controls.current[action] != controls.defaults[action]:
+			config.set_value("controls", action, controls.current[action])
 	for key in Catalog.DEFAULTS:
 		# A pending display preview must never replace the last accepted display.
 		config.set_value("preferences", key, _display_backup.get(key, values[key]))
 	var error := config.save(settings_path())
 	if error != OK:
 		push_warning("No se pudieron guardar los ajustes: %s" % error_string(error))
+
+
+func rebind_control(action: String, code: int) -> String:
+	if not controls.ACTIONS.has(action) or not controls.supported(code):
+		return "Elige una tecla o un botón de ratón."
+	var other := controls.conflict(action, code)
+	if not other.is_empty():
+		return "Ya se usa para «%s». Elige otro control." % other
+	controls.assign(action, code)
+	_save_preferences()
+	controls_changed.emit()
+	return ""
 
 
 func _apply_audio() -> void:

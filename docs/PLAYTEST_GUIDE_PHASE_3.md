@@ -17,8 +17,7 @@ Versión: `0.3.0-playtest.2`.
 - Ctrl: agacharse.
 - Espacio: saltar.
 - Clic derecho: recoger basura.
-- E: interactuar, vaciar, comprar y guardar el reloj.
-- Clic izquierdo: tirar el reloj enfocado, con penalización.
+- E: interactuar, vaciar y comprar.
 - Escape: pausa.
 
 ## Qué probar

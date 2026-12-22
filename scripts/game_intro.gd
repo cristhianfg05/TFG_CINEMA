@@ -44,11 +44,13 @@ var _recording_elapsed := 0.0
 var _recording_line_index := 0
 var _active_recording_lines: Array[String] = []
 var _current_recording_id := ""
+var _archive_menu: Node
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("game_intro")
+	_archive_menu = get_tree().get_first_node_in_group("upgrade_menu")
 	_build_ui()
 	if DisplayServer.get_name() == "headless" and not run_in_headless:
 		_overlay.visible = false
@@ -95,6 +97,13 @@ func _begin_intro() -> void:
 		push_error("GameIntro requires a PlayerController")
 		_overlay.visible = false
 		return
+	var manager := get_tree().get_first_node_in_group("gameplay_manager") as GameplayManager
+	if manager != null and manager.loaded_save and manager.ending_checkpoint_ready:
+		_overlay.visible = false
+		_recording_canvas.layer = 9
+		_set_gameplay_hud_visible(true)
+		intro_completed.emit()
+		return
 	_active = true
 	_opening = false
 	_overlay.visible = true
@@ -105,7 +114,6 @@ func _begin_intro() -> void:
 	_player.begin_game_intro(seated_eye_height, seated_pitch_degrees)
 	_player.intro_finished.connect(_finish_intro, CONNECT_ONE_SHOT)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	var manager := get_tree().get_first_node_in_group("gameplay_manager") as GameplayManager
 	if manager != null and not manager.loaded_save:
 		manager.discover_recording("01")
 		_start_recording("01")
@@ -326,7 +334,7 @@ func _start_recording_line(index: int) -> void:
 func _update_recording(delta: float) -> void:
 	if _recording_state == &"idle":
 		return
-	if get_tree().paused:
+	if get_tree().paused or (_archive_menu != null and _archive_menu.is_open()):
 		_recording_panel.visible = false
 		_cassette_player.stream_paused = true
 		_typing_player.stream_paused = true

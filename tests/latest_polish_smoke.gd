@@ -94,20 +94,10 @@ func _run() -> void:
 	_expect(hud._clean_label.get_theme_font_size("font_size") >= 30 and hud._clean_label.has_theme_font_override("font"), "Room progress number is not large and bold")
 	_expect(hud._clean_bar.position.y > 0.0 and absf((hud._clean_bar.position.y + hud._clean_bar.size.y * 0.5) - (hud._clean_label.position.y + hud._clean_label.size.y * 0.5)) <= 1.0, "Progress bar and percentage are not horizontally aligned")
 	var inventory_counters := hud.get_node("HUDRoot/InventoryCounters") as VBoxContainer
-	_expect(inventory_counters.offset_top <= -222.0, "Inventory counters were not moved upward")
-	_expect(inventory_counters.get_child_count() == 2, "Trash and lost-item counters are not separated")
-	_expect(
-		inventory_counters.get_child(0).size.is_equal_approx(inventory_counters.get_child(1).size),
-		"Inventory counter cards do not have matching dimensions: %s vs %s" % [
-			inventory_counters.get_child(0).size,
-			inventory_counters.get_child(1).size,
-		]
-	)
-	_expect(hud._bag_label.text == "0" and hud._trash_capacity_label.text == "10" and hud._lost_item_label.text == "0 / 1", "Inventory counters do not use the charged trash icon layout")
+	_expect(inventory_counters.get_child_count() == 1 and inventory_counters.get_child(0).name == &"TrashCounter", "Inventory must only show the trash bag")
+	_expect(hud._bag_label.text == "0" and hud._trash_capacity_label.text == str(manager.bag_capacity), "Incorrect initial trash count or capacity")
 	var trash_icon := inventory_counters.get_child(0).get_node("ContentMargins/CounterRow/Icon") as Control
-	var lost_icon := inventory_counters.get_child(1).get_node("ContentMargins/CounterRow/Icon") as TextureRect
 	_expect((trash_icon.get_node("EmptyIcon") as TextureRect).texture.resource_path.ends_with("bolsa_icono.png"), "Trash counter is not using the supplied icon")
-	_expect(lost_icon.texture.resource_path.ends_with("objetosPerdidos_icono.png"), "Lost-item counter is not using the supplied icon")
 	_expect(hud._get_general_icon("hand").resource_path.ends_with("mano_icono.png"), "Manual tool is not using the supplied icon")
 	_expect(hud._get_general_icon("vacuum").resource_path.ends_with("aspiradora_icono.png"), "Vacuum is not using the supplied icon")
 	_expect(hud != null and hud._ability_stack.get_child_count() == 0, "An active ability is visible before being purchased")
@@ -184,7 +174,7 @@ func _run() -> void:
 	await process_frame
 	var collection_tree_id: int = upgrade_menu._tree.get_instance_id()
 	_expect(upgrade_menu._tree.get_child_count() == 8, "Limpieza does not show its eight upgrade branches")
-	_expect("MANOS ÁGILES" in upgrade_menu._detail_title.text, "Collection tab did not select its first branch")
+	_expect("SPRINT" in upgrade_menu._detail_title.text, "Clicking the active collection tab changed the selection")
 	upgrade_menu._select_category(&"vacuum")
 	await process_frame
 	upgrade_menu._select_category(&"collection")

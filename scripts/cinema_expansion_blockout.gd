@@ -3,7 +3,7 @@ extends Node3D
 
 # World plan from the user's marked-up sketch: Manager -- right corridor --
 # narrow vestibule -- left corridor -- future final room. Rooms 2/3 are north
-# of the corridor strip; Rooms 1/4 are south. No final-room interior exists yet.
+# of the corridor strip; Rooms 1/4 are south. The final opening holds family memories.
 const DoorCatalog := preload("res://resources/doors/cinema_door_catalog.gd")
 const ROLLER_SHUTTER_SCENE := preload("res://scenes/gameplay/roller_shutter_door.tscn")
 const RoomZoneScript := preload("res://scripts/room_zone.gd")
@@ -14,12 +14,13 @@ const DARK := preload("res://resources/materials/cinema_charcoal.tres")
 const TRASH := preload("res://scenes/gameplay/trash_item.tscn")
 const ARCADE := preload("res://assets/models/source/decoration/MaquinaRecreativa.glb")
 const ARMCHAIR := preload("res://assets/models/source/decoration/Sillón.glb")
-const ROUND_TABLE := preload("res://assets/models/source/decoration/MesaRedonda.glb")
+const PLANTER := preload("res://assets/pipeline/environment/palace_street/street_planter.glb")
 const VENDING := preload("res://assets/models/source/decoration/MaquinaExpendedora.glb")
 const TICKET_MACHINE := preload("res://assets/models/source/decoration/MaquinaTiketsEntrada.glb")
-const POSTER_FRAME := preload("res://assets/models/source/general/cartelPeliculas.glb")
-const STOOL := preload("res://assets/models/source/decoration/Taburete.glb")
-const PosterMaterialScript := preload("res://scripts/cinema_poster_material.gd")
+const SNACKS := preload("res://assets/models/source/decoration/ExpositorPatatas.glb")
+const POPCORN_CABINET := preload("res://assets/models/source/decoration/Palomitero.glb")
+const POPCORN_COUNTER := preload("res://assets/models/source/decoration/MostradorPalomitas.glb")
+const PalaceDecor := preload("res://scripts/palace_public_areas.gd")
 const CeilingPlafonGrid := preload("res://scripts/cinema_ceiling_plafon_grid.gd")
 const BIN := preload("res://scenes/gameplay/trash_bin.tscn")
 const FINAL_BRICK_BARRIER := preload("res://assets/pipeline/props/final_room_brick_barrier.glb")
@@ -38,6 +39,7 @@ const LOBBY_LARGE := 35
 const RIGHT_SMALL := 80
 const RIGHT_LARGE := 10
 const WALL_RED_TOP := 2.55
+const InteriorFloor := preload("res://scripts/cinema_interior_floor.gd")
 
 var _manager: GameplayManager
 var _lobby_shutter: RollerShutterDoor
@@ -53,6 +55,9 @@ var _visibility_elapsed := 0.0
 func _ready() -> void:
 	_manager = get_tree().get_first_node_in_group("gameplay_manager") as GameplayManager
 	_build_lobby()
+	_build_concession_stand()
+	_build_lobby_props()
+	add_child(PalaceDecor.new())
 	_build_left_corridor()
 	_build_left_corridor_bin()
 	_build_zones()
@@ -87,8 +92,12 @@ func _build_lobby() -> void:
 	# wall stays 0.5 m clear of Room 1, avoiding intersecting room shells.
 	# Pull the west edge 0.4 m clear of Room 1's side shell.
 	_solid("LobbyFloor", Vector3(14.95, -0.1, 5.0), Vector3(7.1, 0.2, 40.0), FLOOR)
+	InteriorFloor.seal(get_node("LobbyFloor"), 4.4)
 	_solid("LobbyCeiling", Vector3(14.95, 4.5, 5.0), Vector3(7.1, 0.2, 40.0), DARK)
-	_solid("LobbyRightGateThreshold", Vector3(11.2, -0.1, 18.5), Vector3(0.4, 0.2, 3.0), FLOOR)
+	# The corridor wall borders the entire northern stretch, not just its door.
+	# Fill the 40 cm strip without extending the lobby into Room 1.
+	_solid("LobbyRightGateThreshold", Vector3(11.2, -0.1, 20.0), Vector3(0.4, 0.2, 10.0), FLOOR)
+	InteriorFloor.seal(get_node("LobbyRightGateThreshold"), 4.4)
 	# Stop the end wall flush with Room 2's existing cap, not inside its door.
 	_wall_z("LobbyNorth", 11.12, 18.5, 24.75)
 	_wall_z("LobbySouthWest", 11.8, 13.25, -15.0)
@@ -111,13 +120,9 @@ func _build_left_corridor() -> void:
 	# One rectangular strip. Room 2 supplies the north wall and Room 4 supplies
 	# the south wall; only short end caps avoid duplicated wall meshes.
 	_solid("LeftCorridorFloor", Vector3(27.7, -0.1, 20.0), Vector3(18.4, 0.2, 10.0), FLOOR)
+	InteriorFloor.seal(get_node("LeftCorridorFloor"), 4.4)
 	_solid("LeftCorridorCeiling", Vector3(27.7, 4.5, 20.0), Vector3(18.4, 0.2, 10.0), DARK)
-	# A short safe threshold remains behind the breakable wall until the final
-	# auditorium is authored; the player cannot step straight into the void.
-	_solid("FinalRoomThresholdFloor", Vector3(38.15, -0.1, 20.0), Vector3(2.6, 0.2, 6.0), FLOOR)
-	_wall_z("FinalRoomThresholdSouth", 37.02, 39.28, 17.0)
-	_wall_z("FinalRoomThresholdNorth", 37.02, 39.28, 23.0)
-	_wall_x("FinalRoomTemporaryBackstop", 17.0, 23.0, 39.40)
+	_build_final_memories()
 	_wall_z("LeftCorridorNorthCap", 34.7, 36.9, 25.0)
 	_wall_z("LeftCorridorSouthCap", 18.5, 18.9, 15.0)
 	# The vestibule's east wall reaches Room 2; Sala 4 owns its own header.
@@ -159,24 +164,61 @@ func _build_left_corridor() -> void:
 	add_child(arcade)
 
 
+func _build_final_memories() -> void:
+	# The inside face of the rear wall is x=37.53, 0.50 m behind the entrance.
+	# The six-metre width follows the existing brick opening; no extra cleaning zone.
+	_solid("FinalRoomThresholdFloor", Vector3(37.17, -0.1, 20.0), Vector3(1.2, 0.2, 6.0), FLOOR)
+	InteriorFloor.seal(get_node("FinalRoomThresholdFloor"), 2.9)
+	_solid("MemoryBackWall", Vector3(37.65, 1.45, 20.0), Vector3(0.24, 2.9, 6.0), CREAM)
+	_solid("MemorySouthWall", Vector3(37.28, 1.45, 16.94), Vector3(0.74, 2.9, 0.12), CREAM)
+	_solid("MemoryNorthWall", Vector3(37.28, 1.45, 23.06), Vector3(0.74, 2.9, 0.12), CREAM)
+	_solid("MemoryCeiling", Vector3(37.28, 2.95, 20.0), Vector3(0.74, 0.1, 6.0), DARK)
+	_solid("MemoryFrameSouth", Vector3(37.01, 1.4, 17.0), Vector3(0.12, 2.8, 0.15), DARK, false)
+	_solid("MemoryFrameNorth", Vector3(37.01, 1.4, 23.0), Vector3(0.12, 2.8, 0.15), DARK, false)
+	_solid("MemoryFrameTop", Vector3(37.01, 2.85, 20.0), Vector3(0.12, 0.18, 6.15), DARK, false)
+	var shelf := (preload("res://assets/pipeline/collectibles/family_photos/memory_shelf.glb") as PackedScene).instantiate() as Node3D
+	shelf.name = "FamilyMemoryShelf"
+	shelf.position = Vector3(37.50, 1.25, 20.0)
+	shelf.rotation_degrees.y = -90.0
+	add_child(shelf)
+	_solid("MemoryShelfCollider", Vector3(37.37, 1.225, 20.0), Vector3(0.26, 0.05, 2.75), DARK)
+	(get_node("MemoryShelfCollider").get_child(0) as MeshInstance3D).visible = false
+	var ceiling_light := Node3D.new()
+	ceiling_light.name = "MemoryCeilingLight"
+	ceiling_light.set_script(preload("res://scripts/memory_niche_light.gd"))
+	ceiling_light.position = Vector3(37.28, 2.9, 20.0)
+	add_child(ceiling_light)
+
+
+func _build_concession_stand() -> void:
+	# The entrance is on z=-15; the opposite end wall faces it at z=24.75.
+	# Both legacy GLBs face +Z, so turn their fronts towards the entrance.
+	# Leave 1.22 m between them and broad side access from both corridor doors.
+	_prop("LobbyPopcornCabinet", POPCORN_CABINET, Vector3(14.95, 0.0, 24.08), 1.0, Vector3(6.68, 2.34, 0.965), 180.0)
+	# Broaden the scene instance without increasing depth: preserve the staff
+	# passage and the counter position, keeping the source GLB untouched.
+	(get_node("LobbyPopcornCabinet").get_child(0) as Node3D).scale = Vector3(2.0, 1.3, 1.0)
+	_prop("LobbyConcessionCounter", POPCORN_COUNTER, Vector3(14.95, 0.0, 21.55), 1.6, Vector3(3.327, 1.12, 1.655), 180.0)
+
+
 func _build_lobby_props() -> void:
-	var island_carpet := StandardMaterial3D.new()
-	island_carpet.albedo_color = Color("543137")
-	island_carpet.roughness = 1.0
-	_solid("LobbyTicketIslandRug", Vector3(-33.0, 0.014, 9.3), Vector3(11.8, 0.025, 5.6), island_carpet, false)
-	_prop("LobbyTicketMachine", TICKET_MACHINE, Vector3(-33.0, 0.0, 10.2), 2.0, Vector3(1.7, 2.15, 1.35), 180.0)
-	_lobby_poster("LobbyPosterAdventure", Vector3(-37.1, 0.0, 9.7), 1)
-	_lobby_poster("LobbyPosterRomance", Vector3(-28.9, 0.0, 9.7), 2)
-	_prop("LobbyWaitingSeatA", ARMCHAIR, Vector3(-41.2, 0.0, 18.5), 1.15, Vector3(1.65, 1.25, 1.35), 90.0)
-	_prop("LobbyWaitingSeatB", ARMCHAIR, Vector3(-41.2, 0.0, 22.0), 1.15, Vector3(1.65, 1.25, 1.35), 90.0)
-	_prop("LobbyRoundTable", ROUND_TABLE, Vector3(-39.0, 0.0, 20.2), 0.92, Vector3(1.45, 0.92, 1.45))
-	_prop("LobbyVending", VENDING, Vector3(-20.5, 0.0, 1.5), 2.0, Vector3(1.05, 2.0, 1.15), 90.0)
-	_prop("LobbyCafeTable", ROUND_TABLE, Vector3(-23.7, 0.0, 17.0), 0.92, Vector3(1.45, 0.92, 1.45))
-	_prop("LobbyCafeStoolA", STOOL, Vector3(-25.2, 0.0, 17.0), 0.88, Vector3(0.56, 0.88, 0.57))
-	_prop("LobbyCafeStoolB", STOOL, Vector3(-22.2, 0.0, 17.0), 0.88, Vector3(0.56, 0.88, 0.57))
-	_prop("LobbyArcadeReserved", ARCADE, Vector3(-43.3, 0.0, -2.7), 1.9, Vector3(1.04, 1.9, 1.16), 90.0)
-	# The second cabinet reserves a small arcade cluster, without gameplay duplication.
-	_prop("LobbyArcadeReservedB", ARCADE, Vector3(-43.3, 0.0, 0.2), 1.9, Vector3(1.04, 1.9, 1.16), 90.0)
+	# Leave the middle aisle, the two floor figurines and the exit checkpoint clear.
+	_prop("TicketKioskA", TICKET_MACHINE, Vector3(17.99, 0, -10.10), 2.15, Vector3(0.78, 2.15, 0.9), -90)
+	_prop("TicketKioskB", TICKET_MACHINE, Vector3(17.99, 0, -9.20), 2.15, Vector3(0.78, 2.15, 0.9), -90)
+	_prop("LobbyWaitingSeatA", ARMCHAIR, Vector3(12.43, 0, -1.65), 1.04, Vector3(1.02, 1.04, 2.15), 90)
+	_prop("LobbyWaitingSeatB", ARMCHAIR, Vector3(12.43, 0, 0.50), 1.04, Vector3(1.02, 1.04, 2.15), 90)
+	_prop("LobbyVending", VENDING, Vector3(12.39, 0, 11.6), 2.05, Vector3(0.94, 2.05, 1.52), 90)
+	_prop("LobbySnacks", SNACKS, Vector3(12.39, 0, 13.24), 1.7, Vector3(0.94, 1.7, 1.76), 90)
+	_prop("LobbyWaitingSeatC", ARMCHAIR, Vector3(17.87, 0, 11.75), 1.04, Vector3(1.02, 1.04, 2.16), -90)
+	_prop("LobbyPlanter", PLANTER, Vector3(17.79, 0, 13.45), 0.93, Vector3(1.18, 1.42, 1.24))
+
+	# Waiting area opposite Sala 4. Keep the arcade, bin and breakable wall accessible.
+	_prop("GallerySeatA", ARMCHAIR, Vector3(27.15, 0, 24.34), 1.1, Vector3(2.3, 1.1, 1.08), 180)
+	_prop("GallerySeatB", ARMCHAIR, Vector3(29.45, 0, 24.34), 1.1, Vector3(2.3, 1.1, 1.08), 180)
+	_prop("GalleryPlanter", PLANTER, Vector3(31.26, 0, 24.24), 1.0, Vector3(1.32, 1.52, 1.28))
+	_prop("GalleryVending", VENDING, Vector3(34.15, 0, 15.58), 2.0, Vector3(1.48, 2.0, 0.92))
+	_prop("CafePlanter", PLANTER, Vector3(-10.93, 0, 16.0), 0.95, Vector3(1.20, 1.45, 1.24))
+	_prop("CafeSeat", ARMCHAIR, Vector3(-0.2, 0, 15.85), 1.08, Vector3(2.16, 1.08, 1.08))
 
 
 func _build_left_corridor_bin() -> void:
@@ -188,32 +230,6 @@ func _build_left_corridor_bin() -> void:
 	bin.rotation.y = PI
 	bin.set("room_id", &"right_corridor")
 	add_child(bin)
-
-
-func _lobby_poster(label: String, at: Vector3, room_number: int) -> void:
-	var stand := StaticBody3D.new()
-	stand.name = label
-	stand.position = at
-	stand.rotation.y = PI
-	var frame := POSTER_FRAME.instantiate() as Node3D
-	frame.name = "Frame"
-	frame.scale = Vector3.ONE * 2.0
-	stand.add_child(frame)
-	var image := MeshInstance3D.new()
-	image.name = "AgedMovieImage"
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1.27, 1.9)
-	image.mesh = quad
-	image.material_override = PosterMaterialScript.create_for_room(room_number)
-	image.position = Vector3(0.0, 1.34, 0.10)
-	stand.add_child(image)
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.5, 2.4, 0.55)
-	var collider := CollisionShape3D.new()
-	collider.position.y = 1.2
-	collider.shape = shape
-	stand.add_child(collider)
-	add_child(stand)
 
 
 func _build_zones() -> void:
@@ -234,6 +250,19 @@ func _build_shutters() -> void:
 	entrance.opening_width = 3.0
 	entrance.position = Vector3(14.75, 0.0, -14.64)
 	add_child(entrance)
+	var manual_exit := Area3D.new()
+	manual_exit.name = "PalaceManualExit"
+	manual_exit.set_script(preload("res://scripts/palace_manual_exit.gd"))
+	manual_exit.set("shutter_path", NodePath("../LobbyMainEntranceShutter"))
+	manual_exit.position = Vector3(14.75, 1.4, -14.35)
+	manual_exit.collision_layer = 2
+	manual_exit.collision_mask = 0
+	manual_exit.monitoring = false
+	var interaction := CollisionShape3D.new()
+	interaction.shape = BoxShape3D.new()
+	(interaction.shape as BoxShape3D).size = Vector3(2.9, 2.7, 0.2)
+	manual_exit.add_child(interaction)
+	add_child(manual_exit)
 	_lobby_shutter = DoorCatalog.instantiate_for(&"left_corridor_vestibule")
 	_lobby_shutter.name = "LobbyDoubleShutter"
 	_lobby_shutter.opening_width = 3.0
@@ -373,6 +402,12 @@ func _prop(label: String, scene: PackedScene, at: Vector3, model_scale: float, d
 	collision.position.y = dimensions.y * 0.5
 	body.add_child(collision)
 	add_child(body)
+	if _manager:
+		# Include the inaccessible gaps at both ends of the popcorn cabinet.
+		var reserved := dimensions
+		if label == "LobbyPopcornCabinet":
+			reserved.x = 7.4
+		_manager.get_dense_registry().register_placement_blocker(collision.global_transform * AABB(-reserved * 0.5, reserved))
 
 
 func _wall_z(label: String, x0: float, x1: float, z: float) -> void:

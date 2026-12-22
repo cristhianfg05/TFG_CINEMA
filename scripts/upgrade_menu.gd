@@ -2,6 +2,7 @@ class_name UpgradeMenu
 extends CanvasLayer
 
 signal document_closed(document_id: String)
+signal document_reader_dismissed(document_id: String)
 
 const UpgradeCatalog := preload("res://resources/upgrades/upgrade_catalog.gd")
 const HUD_FONT := preload("res://assets/fonts/PalaceHUD-Bold.ttf")
@@ -106,6 +107,7 @@ var _shell_origin := Vector2.ZERO
 var _open_tween: Tween
 var _detail_icon: TextureRect
 var _detail_status: Label
+var _hud_was_visible := true
 
 
 func _ready() -> void:
@@ -136,8 +138,8 @@ func _input(event: InputEvent) -> void:
 		close_menu()
 		get_viewport().set_input_as_handled()
 		return
-	if _is_tab_toggle(event):
-		if _is_hammer_cinematic_active():
+	if event.is_action_pressed("upgrade_menu") and not event.is_echo():
+		if _is_gameplay_cinematic_active():
 			get_viewport().set_input_as_handled()
 			return
 		if is_open():
@@ -156,21 +158,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _is_tab_toggle(event: InputEvent) -> bool:
-	if event.is_action_pressed("upgrade_menu") and not event.is_echo():
-		return true
-	var key_event := event as InputEventKey
-	return (
-		key_event != null
-		and key_event.pressed
-		and not key_event.echo
-		and (key_event.keycode == KEY_TAB or key_event.physical_keycode == KEY_TAB)
-	)
-
-
-func _is_hammer_cinematic_active() -> bool:
-	var hammer := get_tree().get_first_node_in_group("hammer_controller")
-	return hammer != null and hammer.has_method("is_cinematic_active") and hammer.is_cinematic_active()
+func _is_gameplay_cinematic_active() -> bool:
+	for group in ["hammer_controller", "ending_controller"]:
+		var controller := get_tree().get_first_node_in_group(group)
+		if controller != null and controller.has_method("is_cinematic_active") and controller.is_cinematic_active():
+			return true
+	return false
 
 
 func is_open() -> bool:
@@ -185,7 +178,7 @@ func toggle_menu() -> void:
 
 
 func open_menu(target_section: StringName = &"", target_item_id: String = "") -> void:
-	if _manager == null or _is_game_intro_active() or _is_hammer_cinematic_active():
+	if _manager == null or _is_game_intro_active() or _is_gameplay_cinematic_active():
 		return
 	if _manager.has_method("set_vacuum_trigger_held"):
 		_manager.set_vacuum_trigger_held(false)
@@ -197,6 +190,10 @@ func open_menu(target_section: StringName = &"", target_item_id: String = "") ->
 		_section = target_section
 	if _section == &"documents" and not target_item_id.is_empty():
 		_selected_document_id = target_item_id
+	if not is_open():
+		var hud := get_tree().get_first_node_in_group("gameplay_hud")
+		if hud:
+			_hud_was_visible = hud.is_gameplay_hud_visible()
 	_overlay.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_apply_section_pause()
@@ -215,7 +212,10 @@ func open_menu(target_section: StringName = &"", target_item_id: String = "") ->
 
 
 func close_menu() -> void:
+	var dismissed_document := ""
 	if is_open():
+		if _section == &"documents" and _manager.is_document_read(_selected_document_id):
+			dismissed_document = _selected_document_id
 		_emit_selected_document_closed()
 	_overlay.visible = false
 	_collectibles_view.set_active(false)
@@ -224,12 +224,16 @@ func close_menu() -> void:
 		_paused_by_archive = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_set_hud_coins_above_menu(false)
+	# Section/document switches retain document_closed for recordings. The ending
+	# requires dismissing the reader itself, after restoring the gameplay HUD.
+	if not dismissed_document.is_empty():
+		document_reader_dismissed.emit(dismissed_document)
 
 
-func _set_hud_coins_above_menu(enabled: bool, archive_scale := 0.0) -> void:
+func _set_hud_coins_above_menu(enabled: bool, _archive_scale := 0.0) -> void:
 	var hud = get_tree().get_first_node_in_group("gameplay_hud")
-	if hud and hud.has_method("set_coin_overlay_above_menu"):
-		hud.set_coin_overlay_above_menu(enabled, archive_scale)
+	if hud:
+		hud.set_gameplay_hud_visible(false if enabled else _hud_was_visible)
 
 
 func _is_game_intro_active() -> bool:
@@ -239,13 +243,14 @@ func _is_game_intro_active() -> bool:
 
 func _build_ui() -> void:
 	_overlay = Control.new()
+	_overlay.visible = false
 	_overlay.name = "UpgradeOverlay"
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_overlay)
 
 	var shade := ColorRect.new()
-	shade.color = Color(0.025, 0.015, 0.018, 0.76)
+	shade.color = Color(0.025, 0.015, 0.018, 1.0)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	_overlay.add_child(shade)
@@ -589,36 +594,40 @@ func _refresh_objectives() -> void:
 	if _manager == null or _objectives_list == null:
 		return
 	_clear_children(_objectives_list)
-	var clean_percent: float = _manager.get_clean_percent()
+	var clean_percent: float = _manager.get_room_clean_percent(&"room_01") if int(_manager.room_trash_totals.get("room_01", 0)) > 0 else 0.0
 	_objectives_list.add_child(_make_objective_row(
-		"LIMPIAR LA SALA 1",
+		"room_01_clean", "LIMPIAR LA SALA 1",
+		"Recoge la basura que dejó el público. La salida se abre al 95 % de limpieza, pero el sello del diario se consigue al recoger el último residuo y llegar al 100 %.",
 		"Completado" if _manager.is_room_fully_clean(&"room_01") else ("Progreso: %.2f %%" % clean_percent).replace(".", ","),
-		_manager.is_room_fully_clean(&"room_01"), "Recompensa: 0,50 monedas"
+		_manager.is_room_fully_clean(&"room_01")
 	))
 	for objective in _manager.get_cinema_objectives():
 		_objectives_list.add_child(_make_objective_row(
-			String(objective.title), String(objective.progress).replace(".", ","),
-			bool(objective.completed), String(objective.hint) + "  Recompensa: %s monedas" % _manager.format_money(int(_manager.Rules.OBJECTIVE_REWARDS.get(objective.id,0)))
+			objective.id, objective.title, objective.hint,
+			String(objective.progress).replace(".", ","), objective.completed
 		))
 	var document_count := int(_manager.get_found_document_count())
 	if document_count > 0:
 		_objectives_list.add_child(_make_objective_row(
-			"DESCUBRE LA VERDAD",
-			"%d / 12" % document_count,
-			document_count >= 12
+			"documents_found", "DESCUBRE LA VERDAD",
+			"Reúne los %d documentos que cuentan la historia del cine. Cada uno cuenta en cuanto lo recoges y queda guardado en el diario para leerlo cuando quieras." % _manager.get_total_document_count(),
+			"%d / %d documentos" % [document_count, _manager.get_total_document_count()],
+			document_count >= _manager.get_total_document_count()
 		))
 	var collectible_count := int(_manager.get_found_collectible_count())
 	if collectible_count > 0:
 		_objectives_list.add_child(_make_objective_row(
-			"¡COLECCIÓNALOS TODOS!",
-			"%d / %d" % [collectible_count, _manager.get_total_collectible_count()],
+			"collectibles_found", "¡COLECCIÓNALOS TODOS!",
+			"Busca las diez figuras escondidas en el Palace y las tres fotografías familiares. El sello aparece cuando hayas recogido las trece piezas.",
+			"%d / %d piezas" % [collectible_count, _manager.get_total_collectible_count()],
 			collectible_count >= _manager.get_total_collectible_count()
 		))
 
 
-func _make_objective_row(title_text: String, progress_text: String, completed: bool, hint_text: String = "") -> PanelContainer:
+func _make_objective_row(id: String, title_text: String, description: String, progress_text: String, completed: bool) -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.y = 138 if not hint_text.is_empty() else 116
+	panel.name = id
+	panel.custom_minimum_size.y = 138
 	panel.add_theme_stylebox_override("panel", _style(Color("201b1e"), GOLD if completed else Color("5b4632"), 9, 3 if completed else 2, 14))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
@@ -645,21 +654,31 @@ func _make_objective_row(title_text: String, progress_text: String, completed: b
 	row.add_child(text_stack)
 	var title := Label.new()
 	title.text = title_text
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.add_theme_font_size_override("font_size", 29)
 	title.add_theme_color_override("font_color", CREAM)
 	text_stack.add_child(title)
+	var hint := Label.new()
+	hint.text = description
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 20)
+	hint.add_theme_color_override("font_color", CREAM)
+	text_stack.add_child(hint)
 	var progress := Label.new()
-	progress.text = progress_text
-	progress.add_theme_font_size_override("font_size", 23)
+	var reward_text: String
+	if _manager.ARCADE_REWARDS.has(id):
+		reward_text = _manager.get_arcade_reward_text(id)
+	else:
+		var reward := int(_manager.Rules.OBJECTIVE_REWARDS[id])
+		var unit := "moneda" if reward == 100 else "monedas"
+		reward_text = "%s %s" % [_manager.format_money(reward), unit]
+		if id.begins_with("room_0") and id.ends_with("_clean"):
+			reward_text += " + un nivel de reciclaje"
+	progress.text = "%s   ·   Recompensa: %s" % [progress_text, reward_text]
+	progress.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	progress.add_theme_font_size_override("font_size", 20)
 	progress.add_theme_color_override("font_color", GOLD_BRIGHT if completed else Color("c9bcae"))
 	text_stack.add_child(progress)
-	if not hint_text.is_empty():
-		var hint := Label.new()
-		hint.text = hint_text
-		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hint.add_theme_font_size_override("font_size", 18)
-		hint.add_theme_color_override("font_color", MUTED)
-		text_stack.add_child(hint)
 	return panel
 
 
@@ -876,7 +895,7 @@ func _show_discovery_notification(
 	_pending_discovery_item_id = item_id
 	_pending_discovery_section = target_section
 	_notification_title.text = notification_title
-	_notification_hint.text = notification_hint
+	_notification_hint.text = notification_hint.replace("Pulsa Tab", "Pulsa " + str(get_node("/root/UserSettings").controls.label("upgrade_menu")))
 	_notification_generation += 1
 	var generation := _notification_generation
 	_notification_active = true
@@ -1171,6 +1190,8 @@ func _add_footer_shortcut(footer: HBoxContainer, shortcut: String, action: Strin
 	footer.add_child(key)
 	var key_text := Label.new()
 	key_text.text = shortcut
+	if shortcut == "TAB":
+		get_node("/root/UserSettings").bind_control_hint(key_text, "upgrade_menu", "%s")
 	key_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	key_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	key_text.add_theme_font_size_override("font_size", 21)
@@ -1401,8 +1422,7 @@ func _make_branch_row(branch: Dictionary) -> Control:
 	info.add_theme_stylebox_override("hover", _style(Color(0.7, 0.4, 0.2, 0.04), Color.TRANSPARENT, 4, 0, 0))
 	info.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, Color("906637"), 4, 1, 0))
 	info.pressed.connect(_select_branch.bind(StringName(branch.id)))
-	info.focus_entered.connect(_select_branch.bind(StringName(branch.id)))
-	MenuUI.wire_focus(info)
+	MenuUI.wire_focus(info, false)
 	row.add_child(info)
 	var info_stack := VBoxContainer.new()
 	info_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1463,8 +1483,7 @@ func _make_level_node(branch: Dictionary, level_index: int, current: int, cost: 
 	button.name = "Button"
 	button.custom_minimum_size = Vector2(54, 50)
 	button.add_theme_font_size_override("font_size", 23)
-	MenuUI.wire_focus(button)
-	button.focus_entered.connect(_select_level.bind(StringName(branch.id), level_index + 1))
+	MenuUI.wire_focus(button, false)
 	button.pressed.connect(_select_level.bind(StringName(branch.id), level_index + 1))
 	stack.add_child(button)
 	var price := Label.new()
@@ -1480,7 +1499,9 @@ func _configure_level_widget(widget: Dictionary, branch: Dictionary, level_index
 	var level := level_index + 1
 	var owned := current >= level
 	var is_next := current + 1 == level
-	var affordable := is_next and _manager != null and int(_manager.coins) >= cost
+	var requirement := String(branch.get("arcade_requirement", ""))
+	var automatic := bool(branch.get("automatic", false))
+	var affordable := not automatic and requirement.is_empty() and is_next and _manager != null and int(_manager.coins) >= cost
 	var selected := StringName(branch.id) == _selected_branch and _selected_level == level
 	var button := widget.button as Button
 	var price := widget.price as Label
@@ -1489,18 +1510,23 @@ func _configure_level_widget(widget: Dictionary, branch: Dictionary, level_index
 	# Every level can be inspected. Purchasing remains strictly sequential.
 	button.disabled = false
 	PointerTheme.set_button_cursor(button)
-	var fill := Color("4a3321") if owned else CREAM if affordable else BURGUNDY if is_next else Color("242024")
+	var fill := Color("4a3321") if owned else CREAM if affordable else BURGUNDY if is_next and requirement.is_empty() and not automatic else Color("242024")
 	var border := GOLD_BRIGHT if selected else Color("99713c") if owned else Color("92602e") if is_next else Color("51433d")
 	var ink := CHARCOAL if affordable else CREAM if owned or is_next else MUTED
 	button.add_theme_color_override("font_color", ink)
 	button.add_theme_color_override("font_focus_color", ink)
 	button.add_theme_color_override("font_hover_color", ink)
 	button.add_theme_stylebox_override("normal", _style(fill, border, 6, 3 if selected else 1, 4))
-	button.add_theme_stylebox_override("hover", _style(fill.lightened(0.08), GOLD_BRIGHT, 6, 2, 4))
+	button.add_theme_stylebox_override("hover", _style(fill.lightened(0.08), GOLD_BRIGHT if selected else GOLD, 6, 3 if selected else 2, 4))
 	button.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, GOLD_BRIGHT, 6, 2, 4))
-	price.text = "✓" if owned else _money(cost)
+	price.text = "✓" if owned else "SALA" if automatic else "RETO" if not requirement.is_empty() and level == 1 else _money(cost)
 	price.add_theme_color_override("font_color", GOLD if owned or is_next else Color("8c7b6a"))
-	button.tooltip_text = "%s %s · %s" % [branch.title, _roman(level), "Adquirida" if owned else _money(cost) + " monedas"]
+	var availability := "Adquirida" if owned else _money(cost) + " monedas"
+	if not owned and automatic:
+		availability = "Completa %d salas al 100 %%" % level
+	elif not owned and not requirement.is_empty():
+		availability = "Supera %s en Difícil" % requirement
+	button.tooltip_text = "%s %s · %s" % [branch.title, _roman(level), availability]
 
 
 func _update_detail() -> void:
@@ -1514,6 +1540,8 @@ func _update_detail() -> void:
 	var shown := clampi(_selected_level, 1, costs.size())
 	var owned := shown <= current
 	var is_next := shown == current + 1
+	var requirement := String(branch.get("arcade_requirement", ""))
+	var automatic := bool(branch.get("automatic", false))
 	_detail_icon.texture = _load_icon(String(branch.id), String(branch.icon))
 	_detail_title.text = "%s %s" % [String(branch.title).to_upper(), _roman(shown)]
 	_detail_current.text = "NIVEL ACTUAL: %s / %s" % [_roman(current) if current > 0 else "BASE", _roman(costs.size())]
@@ -1521,17 +1549,36 @@ func _update_detail() -> void:
 	var before := UpgradeCatalog.get_value(branch, shown - 1)
 	var after := UpgradeCatalog.get_value(branch, shown)
 	_detail_description.text = "%s\n\n%s  →  %s" % [branch.description, _format_value(branch, before), _format_value(branch, after)]
+	if branch.has("level_details"):
+		_detail_description.text += "\n\n" + String(branch.level_details[shown - 1])
 	if String(branch.id) == "sprint":
 		_detail_description.text += "\nDuración: %s s" % _format_number(UpgradeCatalog.get_secondary_value(branch, shown))
 		_detail_description.text += "\nRecarga completa: %s s" % _format_number(UpgradeCatalog.get_sprint_recharge_time(branch, shown))
 	if branch.has("cooldowns"):
 		_detail_description.text += "\nDuración: %s s" % _format_number(after)
-		_detail_description.text += "\nRecarga: %s" % _format_duration(UpgradeCatalog.get_ability_cooldown(branch, shown))
-	_detail_cost.text = "—" if owned else _money(int(costs[shown - 1]))
+		_detail_description.text += "\nRecarga por carga: %s" % _format_duration(UpgradeCatalog.get_ability_cooldown(branch, shown))
+		_detail_description.text += "\nCargas: %d" % int(branch.charges[shown - 1])
+	if String(branch.id) == "quick_hands":
+		_detail_description.text += "\nEntrega por objeto: %s s" % _format_number(0.50 * after / 0.75)
+		_detail_description.text += "\nDuración de animación: %d %%" % roundi(float(branch.animation_scale[shown - 1]) * 100.0)
+	if String(branch.id) == "multi_pickup":
+		_detail_description.text += "\nRadio de recogida: %s m" % _format_number(float(branch.neighbor_radius[shown - 1]))
+		_detail_description.text += "\nApertura de succión: %d°" % roundi(2.0 * float(branch.cone_angle[shown - 1]))
+	_detail_cost.text = "—" if owned or automatic or (not requirement.is_empty() and shown == 1) else _money(int(costs[shown - 1]))
 	_buy_button.disabled = true
 	if owned:
 		_detail_status.text = "RAMA COMPLETADA" if current == costs.size() else "MEJORA ADQUIRIDA"
 		_buy_button.text = "ADQUIRIDA"
+		if _selected_branch == &"sealed_bags" and shown == 5:
+			_buy_button.text = "CIERRE AUTO: DESACTIVAR" if _manager.auto_seal_enabled else "CIERRE AUTO: ACTIVAR"
+			_buy_button.disabled = false
+	elif automatic:
+		_detail_status.text = "RECOMPENSA DE LIMPIEZA"
+		_buy_button.text = "LIMPIA %d SALAS AL 100 %%" % shown
+	elif not requirement.is_empty():
+		_detail_description.text = "Supera «%s» en Difícil para recibir el nivel I gratis y desbloquear esta rama.\n\n" % requirement + _detail_description.text
+		_detail_status.text = "RETO DIFÍCIL — %s" % requirement
+		_buy_button.text = "SUPERA EL RETO DIFÍCIL"
 	elif not is_next:
 		_detail_status.text = "COMPRA ANTES EL NIVEL %s" % _roman(shown - 1)
 		_buy_button.text = "NIVEL ANTERIOR NECESARIO"
@@ -1551,8 +1598,9 @@ func _money(cents: int) -> String:
 
 
 func _select_category(category: StringName) -> void:
-	_category = category
-	_select_default_branch()
+	if category != _category:
+		_category = category
+		_select_default_branch()
 	_refresh()
 
 
@@ -1585,10 +1633,13 @@ func _next_level_for(branch_id: StringName) -> int:
 
 
 func _purchase_selected() -> void:
+	if _manager != null and _selected_branch == &"sealed_bags" and _selected_level == 5 and _manager.get_upgrade_level(&"sealed_bags") >= 5:
+		_manager.set_auto_seal_enabled(not _manager.auto_seal_enabled)
+		_refresh()
+		return
 	if _manager == null or _selected_level != _manager.get_upgrade_level(_selected_branch) + 1:
 		return
 	if _manager.purchase_upgrade(_selected_branch):
-		_selected_level = _next_level_for(_selected_branch)
 		_refresh()
 
 

@@ -121,7 +121,7 @@ Minutos modelados: manual efectiva 2,4 objetos/s, escoba+manual 3,2, aspiradora+
 
 ## Ruta económica de ejemplo
 
-Modelo por objeto depositado, distribución uniforme de grandes, sin recompensa del reloj. La compra se ejecuta en cuanto hay saldo dentro de la lista priorizada de cada etapa. Asume acceso inmediato a la tienda, no tiempo de desplazamiento. Es una ruta de asequibilidad, no una ruta obligatoria ni la estrategia óptima.
+Modelo por objeto depositado, distribución uniforme de grandes. La compra se ejecuta en cuanto hay saldo dentro de la lista priorizada de cada etapa. Asume acceso inmediato a la tienda, no tiempo de desplazamiento. Es una ruta de asequibilidad, no una ruta obligatoria ni la estrategia óptima.
 
 | Zona terminada | Objetos acumulados | Ingresos reales acumulados | Gasto acumulado | Saldo | Multiplicador | Compras pendientes |
 | --- | --- | --- | --- | --- | --- | --- |

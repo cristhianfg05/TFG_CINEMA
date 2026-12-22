@@ -23,7 +23,7 @@ func set_all_seeing_revealed(_value: bool) -> void: pass
 func collect_interact(player: Node) -> void:
 	get_tree().get_first_node_in_group("gameplay_manager").request_collect(self, player)
 
-func begin_collection(collector: Node3D, arrived: Callable) -> bool:
+func begin_collection(collector: Node3D, arrived: Callable, animation_scale := 1.0) -> bool:
 	if collecting:
 		return false
 	collecting = true
@@ -39,7 +39,7 @@ func begin_collection(collector: Node3D, arrived: Callable) -> bool:
 		if is_instance_valid(collector):
 			var target: Vector3 = collector.get_collection_target_position() if collector.has_method("get_collection_target_position") else collector.global_position + Vector3.UP * 1.05
 			global_position = start.lerp(target, t * t)
-			_flight.scale = Vector3.ONE * float(definition.model_scale) * lerpf(1.0,0.12,t), 0.0, 1.0, 0.28)
+		_flight.scale = Vector3.ONE * float(definition.model_scale) * lerpf(1.0,0.12,t), 0.0, 1.0, 0.28 * animation_scale)
 	tween.tween_callback(func():
 		if arrived.is_valid(): arrived.call(self))
 	return true

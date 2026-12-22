@@ -19,15 +19,19 @@ const WALL_SPEAKER := preload("res://assets/models/source/room_1/AltavozParedes.
 const WALL_LIGHT := preload("res://assets/models/source/room_1/LucesParedes.glb")
 const WALL_GRILLE := preload("res://assets/models/source/room_1/RejillaParedes.glb")
 const ACTION_STAR := preload("res://assets/models/source/room_3/Estrella_ColgadaDecoracionAccion.glb")
+const ACTION_RUNNER := preload("res://assets/models/source/room_3/DecoracionAccion_HombreCorriendo.glb")
+const AuditoriumTrim := preload("res://scripts/cinema_auditorium_trim.gd")
 const FEAR_BATS := preload("res://assets/models/source/room_4/MurcielagosColgados_DecoracionMiedo.glb")
 const FEAR_WEB := preload("res://assets/models/source/room_4/Telaraña_DecoracionMiedo.glb")
 const FEAR_CURTAIN := preload("res://assets/models/source/room_4/CortinaRota_DecoracionMiedo.glb")
 const FEAR_SKULL := preload("res://assets/models/source/room_4/Calavera_DecoracionMiedo.glb")
 const FEAR_WITCH_SIGN := preload("res://assets/models/source/room_4/CartelCasa_DecoracionMiedo.glb")
 const CeilingPlafonGrid := preload("res://scripts/cinema_ceiling_plafon_grid.gd")
+const InteriorFloor := preload("res://scripts/cinema_interior_floor.gd")
 const POSTER := preload("res://assets/models/source/general/cartelPeliculas.glb")
 const PosterMaterialScript := preload("res://scripts/cinema_poster_material.gd")
 const SeatScript := preload("res://scripts/cinema_seat_interactable.gd")
+const SeatCollision := preload("res://scripts/cinema_seat_collision.gd")
 const RoomZoneScript := preload("res://scripts/room_zone.gd")
 const TRASH := preload("res://scenes/gameplay/trash_item.tscn")
 const SMALL := [preload("res://resources/trash/ticket.tres"), preload("res://resources/trash/napkin.tres"), preload("res://resources/trash/cup.tres"), preload("res://resources/trash/can.tres"), preload("res://resources/trash/straw.tres"), preload("res://resources/trash/popcorn.tres")]
@@ -53,7 +57,6 @@ var _rear_height := 0.0
 var _row_count := 0
 var _seat_columns: Array[float] = []
 var _aisle_offsets: Array[float] = []
-var _seat_collision_shape: BoxShape3D
 var _carpet: Material
 var _panel_material: Material
 var _manager: GameplayManager
@@ -120,14 +123,13 @@ func _configure() -> void:
 		_row_count = 18
 		_seat_columns = [-6.0, -4.8, -3.6, -2.4, 2.4, 3.6, 4.8, 6.0]
 		_aisle_offsets = [-7.7, 0.0, 7.7]
-	_seat_collision_shape = BoxShape3D.new()
-	_seat_collision_shape.size = Vector3(1.08, 1.26, 0.98)
 
 
 func _build_shell() -> void:
 	var center_z := (_min_z + _max_z) * 0.5
 	var join_y := WALL_RED_TOP - 0.02
 	_solid("Floor", Vector3(_center_x, -0.12, center_z), Vector3(_width, 0.24, _max_z - _min_z), _carpet)
+	InteriorFloor.seal(get_node("Floor"), 7.0)
 	_solid("Ceiling", Vector3(_center_x, 7.12, center_z), Vector3(_width, 0.24, _max_z - _min_z), DARK)
 	for side in [-1.0, 1.0]:
 		var x: float = _center_x + float(side) * _width * 0.5
@@ -251,11 +253,7 @@ func _add_seat(row_index: int, column_index: int, at: Vector3) -> void:
 	visual.rotation.y = PI if room_id == &"room_04" else 0.0
 	seat.add_child(visual)
 	seat.set_meta("seat_variant", visual.name)
-	var collision := CollisionShape3D.new()
-	collision.name = "SeatSimpleCollision"
-	collision.position = Vector3(0.0, 0.64, 0.0)
-	collision.shape = _seat_collision_shape
-	seat.add_child(collision)
+	SeatCollision.add_to_seat(seat, visual)
 	if folded:
 		return
 	var interaction := Area3D.new()
@@ -331,6 +329,8 @@ func _build_themed_decorations() -> void:
 			var x: float = _center_x + [-7.0, -2.4, 3.5, 7.8][i % 4]
 			var z := 30.0 + float(i / 4) * 12.0 + float(i % 4) * 2.3
 			_hang("ActionStar_%02d" % i, ACTION_STAR, Vector3(x, 5.1 + float(i % 3) * 0.22, z), 3.1, i)
+		AuditoriumTrim.backlight(_hanging_decor, Color("ffcb74"), 0.66)
+		_build_action_marquee()
 		return
 	for i in 12:
 		var x: float = _center_x + [-5.6, -2.2, 2.0, 5.5][i % 4]
@@ -356,6 +356,74 @@ func _build_themed_decorations() -> void:
 		_prop("FearSkull_%02d" % i, FEAR_SKULL, skull_positions[i], 1.4, Vector3.ZERO, float(i) * 0.9)
 	# The supplied haunted-house sign belongs beside the Room 4 doorway.
 	_prop("FearWitchSignLeftOfDoor", FEAR_WITCH_SIGN, Vector3(-46.9, 0.0, -8.59), 5.0, Vector3.ZERO, 0.0)
+	AuditoriumTrim.backlight(_hanging_decor, Color("808ae4"), 0.21)
+	_build_haunted_gallery()
+
+
+func _build_action_marquee() -> void:
+	var trim := AuditoriumTrim.new()
+	trim.suspend(_hanging_decor, 1.2)
+	var bay := (_max_z - _min_z) / _side_bay_count()
+	var runners: Array[Node3D] = []
+	for side in [-1, 1]:
+		var wall_x := _center_x + float(side) * (_width * 0.5 - 0.23)
+		for i in _side_bay_count():
+			var mark := Vector3(wall_x, 5.78, _min_z + (i + 0.5) * bay)
+			trim.chevrons(mark, Vector3.BACK, 1.0)
+			for line in [-1, 1]:
+				var start := mark + Vector3.UP * 0.24 * float(line)
+				trim.strip(start - Vector3.BACK * 2.45, start - Vector3.BACK * 0.97, 0.058, Color("53bece"))
+		var wing := Vector3(_center_x + side * 10.36, 5.23, _screen_z - 0.2)
+		trim.chevrons(wing, Vector3.LEFT * float(side), 2.0)
+		# The rear wall reads as a chase across the two sides of the shutter.
+		var rear := Vector3(-8.0 + side * 7.55, 4.63, _entry_z + 0.42)
+		runners.append(_prop("StuntRunner_%s" % side, ACTION_RUNNER, rear - Vector3.UP * 1.4, 7.0, Vector3.ZERO, PI))
+		trim.chevrons(rear - Vector3.RIGHT * 3.0, Vector3.RIGHT, 1.45)
+		trim.chevrons(rear + Vector3.RIGHT * 3.0, Vector3.RIGHT, 1.45)
+		for edge in [-1, 1]:
+			var rail := rear + Vector3.UP * float(edge) * 1.62
+			trim.strip(rail - Vector3.RIGHT * 4.38, rail + Vector3.RIGHT * 4.38, 0.075, Color("53bece"))
+	AuditoriumTrim.backlight(runners, Color("ffd699"), 0.48)
+	trim.attach(self, "ChaseLights")
+
+
+func _build_haunted_gallery() -> void:
+	var trim := AuditoriumTrim.new()
+	trim.suspend(_hanging_decor, 1.16)
+	trim.attach(self, "BatWires")
+	# Backlit gauze between the sconces, well above the highest seat tier.
+	var bay := (_max_z - _min_z) / _side_bay_count()
+	var webs: Array[Node3D] = []
+	for side in [-1, 1]:
+		var wall_x := _center_x + float(side) * (_width * 0.5 - 0.38)
+		var yaw := -float(side) * PI * 0.5
+		for i in range(1, _side_bay_count()):
+			var at := Vector3(wall_x, 4.27, _min_z + i * bay)
+			if i % 2 == 0:
+				_prop("GalleryDrape_%s_%02d" % [side, i], FEAR_CURTAIN, at, 6.8, Vector3.ZERO, yaw)
+			else:
+				webs.append(_prop("GalleryWeb_%s_%02d" % [side, i], FEAR_WEB, at, 6.4, Vector3.ZERO, yaw))
+	AuditoriumTrim.backlight(webs, Color("8ac9ce"), 0.16)
+	# A pale moon over the exit frames the existing bat silhouette.
+	var moon := MeshInstance3D.new()
+	moon.name = "ExitMoon"
+	var disc := SphereMesh.new()
+	disc.radial_segments = 24
+	disc.rings = 6
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.albedo_color = Color("a3dacf")
+	disc.material = paint
+	moon.mesh = disc
+	moon.scale = Vector3(2.75, 2.75, 0.075)
+	moon.position = Vector3(_center_x, 5.04, _entry_z - 0.23)
+	moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(moon)
+	_prop("MoonBats", FEAR_BATS, moon.position + Vector3(-0.15, -1.02, -0.5), 6.8, Vector3.ZERO, PI)
+	var glow := get_node("ScreenHouseLight") as OmniLight3D
+	glow.light_color = Color("75e3d3")
+	glow.light_energy = 0.65
+	glow.omni_range = 6.0
 
 
 func _hang(label: String, source: PackedScene, at: Vector3, scale_value: float, index: int) -> void:
@@ -364,7 +432,11 @@ func _hang(label: String, source: PackedScene, at: Vector3, scale_value: float, 
 
 
 func _lamp_glow(label: String, at: Vector3) -> void:
-	var lamp := _light(label, at, 0.08, 3.0)
+	var lamp := _light(label, at, 0.52, 3.65)
+	if room_id == &"room_03":
+		lamp.light_color = Color("ff732b") if label.begins_with("WallGlowB") else Color("4abedf")
+	else:
+		lamp.light_color = Color("58ead0") if label.begins_with("WallGlowB") else Color("9683f7")
 	lamp.omni_attenuation = 1.35
 	lamp.shadow_enabled = false
 

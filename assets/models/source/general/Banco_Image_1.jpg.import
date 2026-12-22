@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c5fp7c18tsmtj"
-path="res://.godot/imported/Banco_Image_1.jpg-7af7745d085f046bb98687880b32fab1.ctex"
+path.s3tc="res://.godot/imported/Banco_Image_1.jpg-7af7745d085f046bb98687880b32fab1.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "168094981e4d0ed8c9117b3a94f112f3"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/source/general/Banco_Image_1.jpg"
-dest_files=["res://.godot/imported/Banco_Image_1.jpg-7af7745d085f046bb98687880b32fab1.ctex"]
+dest_files=["res://.godot/imported/Banco_Image_1.jpg-7af7745d085f046bb98687880b32fab1.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

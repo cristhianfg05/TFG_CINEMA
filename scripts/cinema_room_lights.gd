@@ -4,6 +4,7 @@ signal row_powered(row_index: int)
 
 const SWITCH_SOUND := preload("res://assets/audio/sfx/world/ceiling_light_on_01.wav")
 const ACTIVATION_DELAYS := {&"room_01": 8.0, &"room_02": 9.0, &"room_03": 5.0, &"room_04": 14.0}
+const HOUSE_COLORS := {&"room_02": Color("ffcfcb"), &"room_03": Color("ffe0b4"), &"room_04": Color("b4dcf6")}
 
 @export var row_interval := 0.65
 @export var switch_volume_db := -10.0
@@ -81,7 +82,7 @@ func _build_rows() -> void:
 			light.name = "Plafon_%02d" % (column + 1)
 			light.position = at - Vector3.UP * 0.18
 			light.rotation.x = -PI * 0.5
-			light.light_color = Color("ffe0b4")
+			light.light_color = HOUSE_COLORS.get(room_id, Color("ffe0b4"))
 			light.light_energy = 2.5
 			light.spot_range = 11.0
 			light.spot_angle = 32.0

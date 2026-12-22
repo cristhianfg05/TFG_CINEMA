@@ -31,6 +31,13 @@ var profile_total_usec := 0
 var profile_ticks := 0
 var _placement_exclusions: Array[RID] = []
 var _minimum_floor: Callable
+var _placement_blockers: Array[AABB] = []
+var _interior_regions: Array[AABB] = []
+
+func register_placement_blocker(bounds: AABB) -> void:
+	# Static furniture may intersect an angled piece between its sampled corners.
+	# Reserve its whole volume for initial scatter and restored moved litter.
+	_placement_blockers.append(bounds.grow(0.015))
 
 func _ready() -> void:
 	add_to_group("dense_trash_registry")
@@ -66,6 +73,13 @@ func populate(room: StringName, small: Array[Vector3], large: Array[Vector3], pa
 		manager.remaining_trash = int(manager.room_trash_remaining[String(room)])
 	await get_tree().physics_frame
 	if not is_inside_tree(): return
+	if _interior_regions.is_empty():
+		for floor_shape in get_tree().get_nodes_in_group("cinema_interior_floor"):
+			var collision := floor_shape as CollisionShape3D
+			var size: Vector3 = (collision.shape as BoxShape3D).size
+			var bounds := collision.global_transform * AABB(-size * 0.5, size)
+			bounds.size.y += float(collision.get_meta("interior_height"))
+			_interior_regions.append(bounds)
 	var player := get_tree().get_first_node_in_group("player") as CollisionObject3D
 	if player: _placement_exclusions = [player.get_rid()]
 	_minimum_floor = Callable()
@@ -78,6 +92,7 @@ func populate(room: StringName, small: Array[Vector3], large: Array[Vector3], pa
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(manager._trash_layout_seed) + String(room).hash()
 	var occupied := {}
+	var auditorium: bool = manager.trash_layout_revision >= 3 and String(room).begins_with("room_")
 	for size_class in 2:
 		var anchors: Array[Vector3] = []
 		for local_anchor in (small if size_class==0 else large):
@@ -90,6 +105,7 @@ func populate(room: StringName, small: Array[Vector3], large: Array[Vector3], pa
 			anchors[other] = swap
 		var pool: Array = manager.ONE_UNIT_DEFINITIONS if size_class==0 else manager.TWO_UNIT_DEFINITIONS
 		var total := count.x if size_class==0 else count.y
+		var spill_center := 0
 		for i in total:
 			var id := "%s:%s:%03d" % [room,"small" if size_class==0 else "large",i+1]
 			var definition: Resource = pool[i % pool.size()]
@@ -98,7 +114,17 @@ func populate(room: StringName, small: Array[Vector3], large: Array[Vector3], pa
 			var tilt := Vector3.ZERO
 			if String(definition.id) in ["bottle","can","cup"] and rng.randf()<0.65:
 				tilt.z = PI*.5 * (-1.0 if rng.randf()<.5 else 1.0)
-			var pose := _scatter_pose(anchors,i,info,yaw,tilt,rng,occupied)
+			# One shuffled pass covers each zone. Later passes mix loose litter
+			# with groups of three around a shared seat or patch of aisle.
+			var slot := i
+			var spill := false
+			if auditorium and i >= anchors.size():
+				var phase := (i - anchors.size()) % 8
+				if phase == 0:
+					spill_center = rng.randi_range(0, anchors.size() - 1)
+				spill = phase < 3 and size_class == 0
+				slot = spill_center if spill else rng.randi_range(0, anchors.size() - 1)
+			var pose := _scatter_pose(anchors,slot,info,yaw,tilt,rng,occupied,auditorium,spill)
 			# Consume the same layout/RNG slots for retired pieces too: collecting
 			# one object must never shuffle the remaining room when continuing.
 			_record_scatter_space(pose,occupied)
@@ -108,13 +134,20 @@ func populate(room: StringName, small: Array[Vector3], large: Array[Vector3], pa
 			if manager.moved_trash.has(id):
 				var saved: Array = manager.moved_trash[id]
 				var saved_rotation := Vector3(saved[3],saved[4],saved[5]) if saved.size()>=6 else rot
-				var grounded := _ground_pose(Vector3(saved[0],saved[1],saved[2]),info,saved_rotation.y,Vector3(saved_rotation.x,0,saved_rotation.z))
-				if not grounded.is_empty():
-					pos = grounded.pos
-					rot = grounded.rot
-				manager.moved_trash[id] = [pos.x,pos.y,pos.z,rot.x,rot.y,rot.z]
+				var saved_position := Vector3(saved[0],saved[1],saved[2])
+				if _is_outside_interior(saved_position, saved_rotation, info.bounds):
+					# Older saves may contain litter that fell out of the cinema.
+					manager.moved_trash.erase(id)
+				else:
+					var grounded := _ground_pose(saved_position,info,saved_rotation.y,Vector3(saved_rotation.x,0,saved_rotation.z))
+					if not grounded.is_empty():
+						pos = grounded.pos
+						rot = grounded.rot
+					manager.moved_trash[id] = [pos.x,pos.y,pos.z,rot.x,rot.y,rot.z]
 				manager._save_dirty = true
-			add_entry(definition,room,id,pos,rot)
+			var entry_index := add_entry(definition,room,id,pos,rot)
+			entries[entry_index].origin_pos = pose.pos
+			entries[entry_index].origin_rot = pose.rot
 	if room == &"room_01":
 		manager.total_trash = count.x+count.y
 		manager.remaining_trash = int(manager.room_trash_remaining[String(room)])
@@ -124,20 +157,29 @@ func populate(room: StringName, small: Array[Vector3], large: Array[Vector3], pa
 		call_deferred("_prewarm_reveal")
 
 func _scatter_pose(anchors: Array[Vector3], index: int, info: Dictionary, yaw: float,
-		tilt: Vector3, rng: RandomNumberGenerator, occupied: Dictionary) -> Dictionary:
+		tilt: Vector3, rng: RandomNumberGenerator, occupied: Dictionary, auditorium: bool, spill: bool) -> Dictionary:
 	var best := {}
 	var best_score := -INF
 	for attempt in 20:
-		var anchor := anchors[(index+int(attempt/4)*37) % anchors.size()]
+		var slot := (index + int(attempt / 4) * 37) % anchors.size()
+		if auditorium and attempt >= 4:
+			slot = rng.randi_range(0, anchors.size() - 1)
+		var anchor := anchors[slot]
 		var angle := rng.randf()*TAU
-		var radius := sqrt(rng.randf()) * (0.32 if attempt<4 else 0.55)
+		var spread := 0.32 if attempt < 4 else 0.55
+		if auditorium:
+			# Try a wider area before abandoning a crowded patch. The support
+			# queries below still reject steps, walls and unsupported edges.
+			spread = (0.35 if spill else 0.73) if attempt == 0 else 1.12
+		var radius := sqrt(rng.randf()) * spread
 		var offset := Vector3(cos(angle),0,sin(angle))*radius
 		var side := PhysicsRayQueryParameters3D.create(anchor+Vector3.UP*.12,anchor+offset+Vector3.UP*.12,5)
 		side.exclude = _placement_exclusions
 		if not get_world_3d().direct_space_state.intersect_ray(side).is_empty(): continue
 		var pose := _ground_pose(anchor+offset,info,yaw,tilt)
 		if pose.is_empty(): continue
-		var score := _scatter_clearance(pose,occupied)
+		if auditorium and _inside_seat(pose): continue
+		var score := _scatter_clearance(pose,occupied,auditorium)
 		if score>best_score:
 			best = pose
 			best_score = score
@@ -147,9 +189,19 @@ func _scatter_pose(anchors: Array[Vector3], index: int, info: Dictionary, yaw: f
 	# Fall back to a valid surface in this same room, never to a raised pile.
 	for anchor in anchors:
 		var pose := _ground_pose(anchor,info,yaw,Vector3.ZERO)
-		if not pose.is_empty(): return pose
+		if not pose.is_empty() and (not auditorium or not _inside_seat(pose)): return pose
 	push_error("No supported trash position in room at %s" % anchors[0])
-	return {"pos":anchors[0],"rot":Vector3.ZERO,"radius":info.radius}
+	return {"pos":anchors[0],"rot":Vector3.ZERO,"radius":info.radius,
+		"center":anchors[0],"bounds":AABB(anchors[0],Vector3.ZERO)}
+
+func _inside_seat(pose: Dictionary) -> bool:
+	# Player hulls (layer 8) extend just above the actual cushion surface.
+	# Probe above that lip to retain cushion litter but reject hidden floor pieces.
+	var probe := PhysicsPointQueryParameters3D.new()
+	probe.position = pose.center + Vector3.UP * 0.14
+	probe.collision_mask = 8
+	probe.exclude = _placement_exclusions
+	return not get_world_3d().direct_space_state.intersect_point(probe, 1).is_empty()
 
 func _ground_pose(anchor: Vector3, info: Dictionary, yaw: float, tilt: Vector3) -> Dictionary:
 	var occupancy := PhysicsPointQueryParameters3D.new()
@@ -178,6 +230,9 @@ func _ground_pose(anchor: Vector3, info: Dictionary, yaw: float, tilt: Vector3) 
 			if contact.is_empty() or absf(Vector3(contact.position).y-corner.y)>.045: return {}
 	var basis := alignment*tip
 	var world_bounds: AABB = Transform3D(basis,Vector3.ZERO) * (info.bounds as AABB)
+	var placed_bounds := AABB(world_bounds.position+pos,world_bounds.size)
+	for blocker in _placement_blockers:
+		if placed_bounds.intersects(blocker): return {}
 	var center := pos+basis*Vector3(info.bounds.get_center())
 	occupancy.position = center
 	if not get_world_3d().direct_space_state.intersect_point(occupancy,1).is_empty(): return {}
@@ -187,7 +242,8 @@ func _ground_pose(anchor: Vector3, info: Dictionary, yaw: float, tilt: Vector3) 
 		occupancy.position = corner+Vector3.UP*.025
 		if not get_world_3d().direct_space_state.intersect_point(occupancy,1).is_empty(): return {}
 		if _minimum_floor.is_valid() and corner.y<float(_minimum_floor.call(corner))-.055: return {}
-	return {"pos":pos,"rot":basis.get_euler(),"radius":clampf(Vector2(world_bounds.size.x,world_bounds.size.z).length()*.5,.05,.5)}
+	return {"pos":pos,"rot":basis.get_euler(),"center":center,"bounds":placed_bounds,
+		"radius":clampf(Vector2(world_bounds.size.x,world_bounds.size.z).length()*.5,.05,.5)}
 
 func _scatter_cell(pos: Vector3) -> Vector2i:
 	return Vector2i(floori(pos.x),floori(pos.z))
@@ -197,15 +253,24 @@ func _record_scatter_space(pose: Dictionary, occupied: Dictionary) -> void:
 	if not occupied.has(key): occupied[key] = []
 	occupied[key].append(pose)
 
-func _scatter_clearance(pose: Dictionary, occupied: Dictionary) -> float:
+func _scatter_clearance(pose: Dictionary, occupied: Dictionary, auditorium: bool) -> float:
 	var key := _scatter_cell(pose.pos)
 	var result := 1.0
 	for x in range(-1,2):
 		for z in range(-1,2):
 			for other in occupied.get(key+Vector2i(x,z),[]):
 				if absf(Vector3(other.pos).y-Vector3(pose.pos).y)>.3: continue
-				var distance := Vector2(Vector3(other.pos).x-Vector3(pose.pos).x,Vector3(other.pos).z-Vector3(pose.pos).z).length()
-				result = minf(result,distance-(float(other.radius)+float(pose.radius))*.65)
+				if auditorium:
+					var delta := Vector3(other.center) - Vector3(pose.center)
+					var clearance := Vector2(delta.x, delta.z).length() - maxf(0.18, (other.radius + pose.radius) * 0.78)
+					# Also separate interaction pivots on models with off-centre origins.
+					clearance = minf(clearance, Vector3(other.pos).distance_to(pose.pos) - 0.15)
+					if (pose.bounds as AABB).intersects(other.bounds):
+						clearance = minf(clearance, -0.15)
+					result = minf(result, clearance)
+				else:
+					var distance := Vector2(Vector3(other.pos).x-Vector3(pose.pos).x,Vector3(other.pos).z-Vector3(pose.pos).z).length()
+					result = minf(result,distance-(float(other.radius)+float(pose.radius))*.65)
 	return result
 
 func _migrate_room(room: StringName, count: Vector2i) -> void:
@@ -274,6 +339,8 @@ func add_entry(definition: Resource, room: StringName, id: String, pos: Vector3,
 			mm.mesh = part.mesh
 			view.multimesh = mm
 			view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if String(room) == _revealed_room:
+				view.material_overlay = _reveal_material
 			# Visibility follows the moving batch, rather than its original center.
 			add_child(view)
 			views.append(view)
@@ -282,6 +349,7 @@ func add_entry(definition: Resource, room: StringName, id: String, pos: Vector3,
 	var index := entries.size()
 	var oriented: AABB = Transform3D(Basis.from_euler(rot),Vector3.ZERO) * (info.bounds as AABB)
 	var entry := {"definition":definition,"room":room,"id":id,"pos":pos,"rot":rot,
+		"origin_pos":pos,"origin_rot":rot,
 		"alive":true,"reserved":false,"group":key,"slot":group.indices.size(),"cell":_cell(pos),
 		"radius":info.radius,"bottom":oriented.position.y,"top":oriented.end.y}
 	entries.append(entry)
@@ -367,7 +435,7 @@ func pull(index: int, target: Vector3, delta: float) -> void:
 		var body: RigidBody3D = bodies[index].body
 		body.linear_velocity = body.linear_velocity.move_toward((target-body.global_position).normalized()*4.4,19.0*delta)
 
-func sweep(center: Vector3, forward: Vector3, width: float, player: Node3D) -> void:
+func sweep(center: Vector3, forward: Vector3, width: float, player: Node3D, gather := false) -> void:
 	var side := Vector3(-forward.z,0,forward.x)
 	for index in nearby(center,1.8):
 		var offset: Vector3 = entries[index].pos-center
@@ -376,7 +444,10 @@ func sweep(center: Vector3, forward: Vector3, width: float, player: Node3D) -> v
 		var query := PhysicsRayQueryParameters3D.create(player.global_position+Vector3.UP*.4,target,5)
 		query.exclude = [player.get_rid()]
 		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty(): continue
-		wake_queue[index] = forward*BROOM_PUSH_SPEED + Vector3.UP*.12
+		var velocity := forward * BROOM_PUSH_SPEED
+		if gather:
+			velocity = forward * 3.2 - side * clampf(offset.dot(side) * 3.2, -2.0, 2.0)
+		wake_queue[index] = velocity + Vector3.UP * 0.12
 
 func _wake(index: int, velocity: Vector3) -> void:
 	if bodies.has(index):
@@ -421,6 +492,30 @@ func _retire_body(index: int) -> void:
 		bodies[index].body.queue_free()
 		bodies.erase(index)
 	if proxies.has(index) and not proxies[index].collecting: proxies[index].collision_layer = 18
+
+func _is_outside_interior(pos: Vector3, rot: Vector3, bounds: AABB) -> bool:
+	if not pos.is_finite() or not rot.is_finite(): return true
+	var world_bounds := Transform3D(Basis.from_euler(rot), pos) * bounds
+	# All interior slabs have their top at zero. Use the actual model bounds
+	# so an offset model pivot or a piece on a seat cannot trigger a false return.
+	if world_bounds.end.y < -0.08 or world_bounds.position.y > 7.5: return true
+	if _interior_regions.is_empty(): return false
+	var center := world_bounds.get_center()
+	for region in _interior_regions:
+		if center.x >= region.position.x and center.x <= region.end.x \
+				and center.z >= region.position.z and center.z <= region.end.z \
+				and world_bounds.position.y <= region.end.y + 0.05:
+			return false
+	return true
+
+func _restore_original_pose(index: int) -> void:
+	var entry: Dictionary = entries[index]
+	_retire_body(index)
+	wake_queue.erase(index)
+	_set_position(index, entry.origin_pos, entry.origin_rot)
+	# The original scatter pose is deterministic for this ID and layout seed.
+	# Do not serialize it as a moved object or alter the cleaning counters.
+	manager.moved_trash.erase(entry.id)
 
 func _floor(anchor: Vector3, depth: float) -> float:
 	var query := PhysicsRayQueryParameters3D.create(anchor+Vector3.UP*.08,anchor-Vector3.UP*depth,5)
@@ -478,6 +573,10 @@ func _physics_process(delta: float) -> void:
 		wake_queue.erase(index)
 	for index in bodies.keys():
 		var body: RigidBody3D = bodies[index].body
+		var bounds: AABB = templates[String(entries[index].definition.id)].bounds
+		if _is_outside_interior(body.global_position, body.rotation, bounds):
+			_restore_original_pose(index)
+			continue
 		bodies[index].age = float(bodies[index].age)+delta
 		_keep_body_above_surface(index,body)
 		bodies[index].last_transform=body.global_transform

@@ -1,20 +1,20 @@
 # CinemaCleaner: La última sesión
 
-Proyecto de TFG: juego de limpieza en primera persona desarrollado con Godot y GDScript para Windows. Estética low-poly, cuatro salas construidas y una sala final pendiente de completar.
+Trabajo Final de Grado de Ingeniería Informática (UOC). Videojuego de limpieza en primera persona desarrollado con Godot y GDScript para Windows. Las cuatro salas temáticas del Palace, sus pasillos, el vestíbulo, el despacho, la sala de recuerdos y el desenlace exterior forman una experiencia completa.
 
-## Versión actual — pec2-v0.2.0-alpha.1
+## Descargar el juego — PEC 4 · Gold Master 1.0.0
 
-1. Abre la [release pec2-v0.2.0-alpha.1](https://github.com/cristhianfg05/TFG_CINEMA/releases/tag/pec2-v0.2.0-alpha.1) y descarga **pec2-v0.2.0-alpha.1-windows-x86_64.zip**.
+1. Descarga [CinemaCleaner_PEC4_GoldMaster_Windows_x86_64.zip](https://github.com/cristhianfg05/TFG_CINEMA/releases/download/pec4-v1.0.0/CinemaCleaner_PEC4_GoldMaster_Windows_x86_64.zip) desde la [release PEC 4](https://github.com/cristhianfg05/TFG_CINEMA/releases/tag/pec4-v1.0.0).
 2. Extrae el ZIP completo en una carpeta de Windows de 64 bits.
 3. Ejecuta **CinemaCleaner.exe**. Conserva **CinemaCleaner.pck** en la misma carpeta; no ejecutes el juego desde dentro del ZIP.
 
 La descarga es portable: **no necesitas instalar Godot, Blender ni Python para jugar**. El repositorio y la release son públicos; puedes descargar el juego sin iniciar sesión en GitHub.
 
-Controles básicos: **WASD** para moverse, ratón para mirar, **clic derecho** para recoger con la mano, barrer o aspirar según la herramienta equipada, **E** para interactuar y entregar, **Q** para cambiar de herramienta, **Tab** para el diario y **Esc** para pausar.
+Controles básicos: **WASD** para moverse, ratón para mirar, **clic derecho** para recoger con la mano, **clic izquierdo** para la acción principal de la herramienta, **E** para interactuar y entregar, **Q** para cambiar de herramienta, **Tab** para el diario y **Esc** para pausar. Los controles pueden reasignarse desde Ajustes.
 
-Atajos de prueba: **Ctrl + Shift + F7** abre todas las persianas durante la sesión, sin limpiar zonas, dar monedas ni desbloquear mejoras. **Ctrl + Shift + F8** mantiene el desbloqueo completo y la limpieza de las zonas. La apertura de F7 no se guarda al salir de la partida.
+El ejecutable final incluye la pantalla de estadísticas antes de los créditos. El progreso se guarda automáticamente y se puede reanudar mediante «Continuar».
 
-Para recompilar esta entrega, usa Godot 4.7.2 Standard y Python 3, descarga los assets con Git LFS y ejecuta `./tools/build/export_pec2_windows.ps1`. El script verifica las plantillas oficiales de Windows y genera el ZIP bajo `builds/`. Puedes indicar la ruta de Python mediante `-Python`. La [release anterior](https://github.com/cristhianfg05/TFG_CINEMA/releases/tag/pec2-v0.1.0) permanece disponible.
+La versión anterior sigue disponible en la [release de la PEC 2](https://github.com/cristhianfg05/TFG_CINEMA/releases/tag/pec2-v0.2.0-alpha.1). Para recompilar la versión final, abre el proyecto con Godot 4.7.2 Standard y utiliza el perfil de exportación «Windows x86_64 PEC4 Gold Master» en modo release. También puedes ejecutar `./tools/build/export_pec4_windows.ps1` desde la raíz para obtener el ZIP y su manifiesto de integridad.
 
 ## Requisitos
 
@@ -72,9 +72,9 @@ Si Windows no reconoce `godot`, revisa el `PATH` o utiliza la ruta completa. Si 
 
 ## Ajustes de la versión de desarrollo
 
-El menú muestra **v0.2.0-alpha.1**. Su número procede de `application/config/version` en `project.godot`. La cabecera y el espacio reservado para capturas se describen en [MAIN_MENU_AND_VERSIONING.md](docs/pipeline/MAIN_MENU_AND_VERSIONING.md).
+El menú muestra **v1.0.0**. Su número procede de `application/config/version` en `project.godot`. La cabecera y el espacio reservado para capturas se describen en [MAIN_MENU_AND_VERSIONING.md](docs/pipeline/MAIN_MENU_AND_VERSIONING.md).
 
-Abre **Esc → Ajustes** durante la partida o **Ajustes** en el menú principal. Incluye volúmenes, modo de pantalla, resolución, VSync, límite de FPS, brillo, sensibilidad, inversión vertical, campo de visión y balanceo de cámara. Los cambios de pantalla se revierten a los 15 segundos si no se confirman. **Controles** muestra el PNG del teclado y ratón con las acciones del cine y de las dos recreativas.
+Abre **Esc → Ajustes** durante la partida o **Ajustes** en el menú principal. Incluye volúmenes, modo de pantalla, resolución, VSync, límite de FPS, brillo, sensibilidad, inversión vertical, campo de visión y balanceo de cámara. Los cambios de pantalla se revierten a los 15 segundos si no se confirman. **Controles** permite reasignar teclas y botones del ratón y restablecer las asignaciones originales.
 
 Los menús se manejan con ratón o con flechas/Tab y Enter; el elemento seleccionado queda resaltado. Esc vuelve al menú anterior. Las preferencias se conservan al cerrar el juego y al empezar otra partida, en un archivo independiente del progreso. Los parámetros y rangos están centralizados en `resources/settings/settings_catalog.gd`; el funcionamiento y las pruebas se explican en [GAME_SETTINGS.md](docs/pipeline/GAME_SETTINGS.md).
 

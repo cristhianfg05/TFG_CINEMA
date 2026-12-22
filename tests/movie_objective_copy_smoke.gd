@@ -24,8 +24,17 @@ func _run() -> void:
 		var objective := _find_viewing_objective(manager, room_id)
 		var expected := "Sala %d - Escucha la música completa sentado" % (index + 1)
 		_expect(objective.get("title", "") == "Disfruta de la música", "Room %d listening title is wrong" % (index + 1))
-		_expect(objective.get("description", "") == expected and objective.get("progress", "") == expected, "Room %d viewing copy is wrong" % (index + 1))
+		_expect(objective.get("description", "") == expected and objective.get("progress", "") == "Sala %d - Pendiente" % (index + 1), "Room %d listening summary is wrong" % (index + 1))
 		_expect(not String(objective.get("description", "")).contains("ciclo") and not String(objective.get("progress", "")).contains("ciclo"), "Room %d still mentions a cycle" % (index + 1))
+	var menu := main.get_node("UpgradeMenu") as UpgradeMenu
+	main.get_node("GameIntro").complete_immediately()
+	menu.open_menu(&"objectives")
+	for room_id in room_ids:
+		var objective := _find_viewing_objective(manager, room_id)
+		var row := menu._objectives_list.get_node(String(objective.id))
+		var labels := row.find_children("*", "Label", true, false)
+		_expect(String(objective.hint).contains("barra") and labels.any(func(label: Label): return label.text == objective.hint and label.is_visible_in_tree()), "Journal omitted the listening instructions for " + room_id)
+	menu.close_menu()
 	manager.mark_movie_watched(&"room_01")
 	var completed := _find_viewing_objective(manager, &"room_01")
 	_expect(completed.get("progress", "") == "Sala 1 - Completado" and bool(completed.get("completed", false)), "Completed viewing copy is wrong")

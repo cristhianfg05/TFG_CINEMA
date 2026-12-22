@@ -14,6 +14,7 @@ func _run() -> void:
 	arcade._repair_audio.stream = null
 	arcade._error_audio.stream = null
 	var failures: Array[String] = []
+	_check_repair_window(arcade, failures)
 	arcade._start_run(0)
 	var normal_first_speed := arcade._defect_speed()
 	var normal_first_interval := arcade._spawn_interval()
@@ -66,3 +67,22 @@ func _run() -> void:
 		for failure in failures:
 			push_error(failure)
 		quit(1)
+
+
+func _check_repair_window(arcade: ArcadeReelRescue, failures: Array[String]) -> void:
+	# Expected limits are independent of the constants used for drawing the ring.
+	for difficulty in 2:
+		for lane in 3:
+			for y in [130.99, 131.0, 143.0, 155.0, 155.01]:
+				arcade._start_run(difficulty)
+				arcade._stage_banner_time = 0.0
+				arcade._operator_lane = lane
+				arcade._defects.append({"lane": (lane + 1) % 3, "y": 143.0})
+				arcade._defects.append({"lane": lane, "y": y})
+				var valid: bool = y >= 131.0 and y <= 155.0
+				var label := "difficulty=%d lane=%d y=%.2f" % [difficulty, lane, y]
+				if arcade._repair_target() != (1 if valid else -1):
+					failures.append("Incorrect ready signal at " + label)
+				arcade._try_repair()
+				if arcade._repairs != int(valid) or arcade._integrity != arcade._max_integrity() - int(not valid):
+					failures.append("Incorrect repair result at " + label)

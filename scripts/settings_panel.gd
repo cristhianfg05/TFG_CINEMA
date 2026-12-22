@@ -6,7 +6,8 @@ const UI := preload("res://scripts/menu_ui.gd")
 const Catalog := preload("res://resources/settings/settings_catalog.gd")
 const BrightnessPreview := preload("res://scripts/settings_brightness_preview.gd")
 const ConsoleChrome := preload("res://scripts/settings_panel_chrome.gd")
-const CONTROLS_IMAGE := "res://assets/pipeline/ui/controls_keyboard_mouse.png"
+const Bindings := preload("res://resources/settings/control_bindings.gd")
+const CONTROLS_HINT := "Elige una acción y pulsa una tecla o un botón del ratón."
 
 var _preferences: Node
 var _views: Dictionary = {}
@@ -25,8 +26,10 @@ var _calibration: Control
 var _frame: PanelContainer
 var _shell: VBoxContainer
 var _apply_button: Button
-var _controls_overlay: Control
-var _controls_back: Button
+var _binding_buttons: Dictionary = {}
+var _listening := ""
+var _consume_release := 0
+var _footer_hint: Label
 var _controls_only := false
 var _previous_section := "audio"
 var _console: Control
@@ -80,6 +83,7 @@ func _ready() -> void:
 	resized.connect(_layout_console)
 	_layout_console()
 	_preferences.changed.connect(_refresh_values)
+	_preferences.controls_changed.connect(_refresh_bindings)
 	_preferences.display_confirmation_requested.connect(_confirm_display)
 	_preferences.display_preview_finished.connect(_display_finished)
 	_refresh_values(true)
@@ -92,12 +96,14 @@ func open_menu(section := "audio") -> void:
 	_refresh_values(true)
 	_select_section(section)
 	if section == "controls":
-		_controls_back.grab_focus()
+		(_binding_buttons.collect_hand_secondary as Button).grab_focus()
 	else:
 		(_tabs[section] as Button).grab_focus()
 
 
 func close_menu() -> void:
+	_listening = ""
+	_consume_release = 0
 	if _preferences.display_preview_active():
 		_preferences.revert_display()
 	_preferences.flush_pending()
@@ -111,6 +117,29 @@ func is_open() -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if visible and _section == "controls" and (event is InputEventKey or event is InputEventMouseButton):
+		var code := Bindings.event_code(event)
+		if _consume_release != 0 and code == _consume_release:
+			if not event.is_pressed():
+				_consume_release = 0
+			get_viewport().set_input_as_handled()
+			return
+		if not _listening.is_empty():
+			get_viewport().set_input_as_handled()
+			if event.is_pressed() and not event.is_echo():
+				if code == KEY_ESCAPE:
+					_listening = ""
+					_footer_hint.text = CONTROLS_HINT
+				else:
+					var message: String = _preferences.rebind_control(_listening, code)
+					if message.is_empty():
+						_footer_hint.text = "Control guardado."
+						_listening = ""
+					else:
+						_footer_hint.text = message + "  ·  Esc cancela"
+				_consume_release = code if Bindings.supported(code) or code == KEY_ESCAPE else 0
+				_refresh_bindings()
+			return
 	if visible and event.is_action_pressed("pause") and not event.is_echo() and not get_viewport().is_input_handled():
 		if _preferences.display_preview_active():
 			_preferences.revert_display()
@@ -203,8 +232,7 @@ func _build_ui() -> void:
 			"audio": _build_audio(view)
 			"display": _build_display(view)
 			"camera": _build_camera(view)
-			"controls":
-				pass
+			"controls": _build_controls(view)
 	var footer := HBoxContainer.new()
 	footer.name = "SettingsFooter"
 	footer.add_theme_constant_override("separation", 18)
@@ -215,13 +243,18 @@ func _build_ui() -> void:
 	_reset_button.tooltip_text = "Restablecer solo este apartado"
 	footer.add_child(_reset_button)
 	var hint := Label.new()
+	_footer_hint = hint
 	hint.text = "TAB · RECORRER    FLECHAS · AJUSTAR    ENTER · ACEPTAR"
 	hint.add_theme_font_size_override("font_size", 17)
 	hint.add_theme_color_override("font_color", Color("b0a394"))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(hint)
-	var back := UI.button("Esc · Volver", close_menu)
+	var back := UI.button("Esc · Volver", func():
+		if _section == "controls": _back_from_controls()
+		else: close_menu()
+	)
 	back.custom_minimum_size = Vector2(198, 52)
 	back.add_theme_font_size_override("font_size", 22)
 	footer.add_child(back)
@@ -244,24 +277,6 @@ func _build_ui() -> void:
 	_reset_dialog.cancel_button_text = "Cancelar"
 	_reset_dialog.confirmed.connect(_reset_section)
 	add_child(_reset_dialog)
-	_controls_overlay = Control.new()
-	_controls_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_controls_overlay)
-	var image := TextureRect.new()
-	image.name = "ControlsImage"
-	image.texture = load(CONTROLS_IMAGE)
-	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_controls_overlay.add_child(image)
-	_controls_back = UI.button("Esc · Volver", _back_from_controls)
-	_controls_back.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_controls_back.offset_left = -300
-	_controls_back.offset_top = -64
-	_controls_back.offset_right = -30
-	_controls_back.offset_bottom = -10
-	_controls_overlay.add_child(_controls_back)
 	_select_section("audio")
 
 
@@ -424,25 +439,45 @@ func _add_option(view: VBoxContainer, text: String, items: Array) -> OptionButto
 	return option
 
 
+func _build_controls(view: VBoxContainer) -> void:
+	for action in Bindings.ACTIONS:
+		var row := _row(view, Bindings.ACTIONS[action])
+		row.get_child(0).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var button := UI.button("", _listen_for_binding.bind(action))
+		if action == "collect_hand_secondary":
+			button.tooltip_text = "Con Manos ágiles de nivel 1, mantén este control pulsado para seguir recogiendo."
+		button.custom_minimum_size = Vector2(280, 46)
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(button)
+		_binding_buttons[action] = button
+	_refresh_bindings()
+
+
+func _listen_for_binding(action: String) -> void:
+	_listening = action
+	_footer_hint.text = "Pulsa el nuevo control  ·  Esc cancela"
+	_refresh_bindings()
+
+
+func _refresh_bindings() -> void:
+	for action in _binding_buttons:
+		(_binding_buttons[action] as Button).text = "Pulsa un control…" if action == _listening else _preferences.controls.label(action)
+
+
 func _select_section(key: String) -> void:
 	if _section != "controls":
 		_previous_section = _section
 	_section = key
+	_listening = ""
+	_consume_release = 0
+	_refresh_bindings()
+	_footer_hint.text = CONTROLS_HINT if key == "controls" else "TAB · RECORRER    FLECHAS · AJUSTAR    ENTER · ACEPTAR"
 	if _shell:
-		_shell.visible = key != "controls"
-		_chrome.visible = key != "controls"
-		_frame.visible = key != "controls"
-		_body.custom_minimum_size.y = float({"audio": 346, "display": 508, "camera": 326}.get(key, 0))
+		_body.custom_minimum_size.y = float({"audio": 346, "display": 508, "camera": 326, "controls": 472}.get(key, 0))
 		_layout_console()
-	if _controls_overlay:
-		_controls_overlay.visible = key == "controls"
-		if key == "controls":
-			_controls_back.grab_focus()
 	for section in _views:
 		(_views[section] as Control).visible = section == key
 		UI.archive_tab(_tabs[section], section == key)
-	if _reset_button:
-		_reset_button.disabled = key == "controls"
 
 
 func _back_from_controls() -> void:
@@ -503,6 +538,8 @@ func _request_reset() -> void:
 
 func _reset_section() -> void:
 	_preferences.reset_section(_section)
+	if _section == "controls":
+		_footer_hint.text = "Controles originales restablecidos."
 	if _section == "display":
 		_mode.select(int(Catalog.DEFAULTS.window_mode))
 		_resolution.select(maxi(0, _resolutions.find(Catalog.DEFAULTS.resolution)))

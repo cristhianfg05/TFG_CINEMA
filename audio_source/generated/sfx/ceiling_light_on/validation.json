@@ -1,0 +1,29 @@
+[
+  {
+    "id": "01",
+    "duration": 1.27,
+    "peak_dbfs": -2.21,
+    "rms_dbfs": -21.8,
+    "dc_offset": -8.3e-05,
+    "energy_above_8khz_percent": 0.31,
+    "clipped_samples": 0
+  },
+  {
+    "id": "02",
+    "duration": 1.283,
+    "peak_dbfs": -3.57,
+    "rms_dbfs": -21.61,
+    "dc_offset": 0.001259,
+    "energy_above_8khz_percent": 0.07,
+    "clipped_samples": 0
+  },
+  {
+    "id": "03",
+    "duration": 0.878,
+    "peak_dbfs": -2.43,
+    "rms_dbfs": -22.4,
+    "dc_offset": 0.000281,
+    "energy_above_8khz_percent": 0.2,
+    "clipped_samples": 0
+  }
+]

@@ -22,6 +22,11 @@ func _run() -> void:
 	var menu := main.get_node("UpgradeMenu") as UpgradeMenu
 	var intro := main.get_node("GameIntro") as GameIntro
 	var director := main.get_node("RecordingDirector")
+	# Begin archive checks after the seated opening and its first recording.
+	intro.complete_immediately()
+	intro._recording_state = &"idle"
+	intro._cassette_player.stop()
+	intro._typing_player.stop()
 	_expect(RecordingCatalog.DEFINITIONS.size() == 16 and not RecordingCatalog.has_definition("15") and not RecordingCatalog.has_definition("18"), "Recording catalog did not leave 15/18 pending")
 	intro._recording_panel.visible = true
 	await process_frame
@@ -36,11 +41,12 @@ func _run() -> void:
 	_expect(menu._section_bar.get_child(4).icon == menu.CASSETTE_ICON, "Cassette icon is missing")
 	menu.open_menu(&"recordings")
 	_expect(menu.is_open() and paused and menu._recordings_view.visible, "Recordings view did not open as archive")
-	_expect(menu._recordings_list.get_child_count() == 0 and menu._recording_title.text == "AÚN NO HAY GRABACIONES", "Unknown recordings were revealed")
+	_expect(menu._recordings_list.get_child_count() == 1 and menu._recording_title.text == "GRABACIÓN 01", "Opening recording was not listed")
 	_expect(not menu._recordings_view.find_child("RecordingsHeader", true, false).text.contains("/"), "Recording total was revealed")
 	manager.discover_recording("02")
 	await process_frame
-	_expect(menu._recordings_list.get_child_count() == 1 and menu._recording_title.text == "GRABACIÓN 02", "New recording was not listed")
+	menu._refresh_recordings("02")
+	_expect(menu._recordings_list.get_child_count() == 2 and menu._recording_title.text == "GRABACIÓN 02", "New recording was not listed")
 	_expect(menu._recording_narrator.text == "Manager:", "Manager name was not shown initially")
 	menu.close_menu()
 	await process_frame

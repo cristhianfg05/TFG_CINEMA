@@ -44,3 +44,10 @@ Desktop.ini
 /docs/pipeline/MCP_SETUP.md
 /art_source/arcade_last_usher_survivor/PROMPTS.md
 /art_source/ui/main_menu/la_ultima_sesion_header_v1.md
+
+# Local academic submissions, assessment documents and working files
+/docs/tfg/
+/tmp/
+/docs/**/*.import
+/assets/models/source/general/objetosPerdidos_icono.png
+/assets/models/source/general/objetosPerdidos_icono.png.import

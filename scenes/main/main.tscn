@@ -11,6 +11,8 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/game_intro.tscn" id="14_intro"]
 [ext_resource type="PackedScene" path="res://scenes/gameplay/document_pickup.tscn" id="15_document"]
 [ext_resource type="AudioStream" uid="uid://h5ii3radpm4s" path="res://assets/audio/music/music_room1_03.wav" id="15_hxu8e"]
+[ext_resource type="AudioStream" path="res://assets/audio/music/music_room1_02_loop.wav" id="30_room_01_music_stream"]
+[ext_resource type="Script" path="res://scripts/cinema_screen_projection.gd" id="31_screen_projection"]
 [ext_resource type="Script" path="res://scripts/cinema_global_music.gd" id="15_global_music"]
 [ext_resource type="PackedScene" path="res://scenes/gameplay/collectible_pickup.tscn" id="16_collectible"]
 [ext_resource type="PackedScene" path="res://scenes/rooms/left_wing_blockout.tscn" id="17_left_wing"]
@@ -29,6 +31,10 @@
 [ext_resource type="Script" path="res://scripts/cinema_new_auditorium.gd" id="27_auditorium"]
 [ext_resource type="Script" path="res://scripts/recording_director.gd" id="30_recording_director"]
 [ext_resource type="Script" path="res://scripts/hammer_controller.gd" id="31_hammer_controller"]
+[ext_resource type="PackedScene" path="res://scenes/effects/cinema_crt.tscn" id="32_crt"]
+[ext_resource type="Script" path="res://scripts/cinema_narrative_placements.gd" id="33_narrative"]
+[ext_resource type="Script" path="res://scripts/palace_exterior.gd" id="34_exterior"]
+[ext_resource type="Script" path="res://scripts/palace_ending_controller.gd" id="35_ending"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
@@ -39,6 +45,8 @@ ambient_light_energy = 0.22
 reflected_light_source = 2
 
 [node name="Main" type="Node3D" unique_id=1122165484]
+
+[node name="CinemaCRT" parent="." instance=ExtResource("32_crt")]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=113417441]
 environment = SubResource("Environment_main")
@@ -156,6 +164,15 @@ transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 6.75
 [node name="RecordingDirector" type="Node" parent="."]
 script = ExtResource("30_recording_director")
 
+[node name="NarrativePlacements" type="Node3D" parent="."]
+script = ExtResource("33_narrative")
+
+[node name="PalaceExterior" type="Node3D" parent="."]
+script = ExtResource("34_exterior")
+
+[node name="PalaceEnding" type="Node" parent="."]
+script = ExtResource("35_ending")
+
 [node name="HammerController" type="Node3D" parent="."]
 script = ExtResource("31_hammer_controller")
 
@@ -183,7 +200,7 @@ room_id = &"room_01"
 physical_room_path = NodePath("../../Room01Blockout")
 speaker_names = PackedStringArray("CinemaSpeakerLeft", "CinemaSpeakerRight")
 disabled_audio = ExtResource("21_radio_static")
-enabled_music = ExtResource("15_hxu8e")
+enabled_music = ExtResource("30_room_01_music_stream")
 
 [node name="Room02Audio" type="Node3D" parent="CinemaRoomAudioSystem"]
 script = ExtResource("22_room_audio_controller")
@@ -214,5 +231,10 @@ enabled_music = ExtResource("29_room_04_music_stream")
 [node name="CinemaMusicListening" type="Node" parent="."]
 script = ExtResource("24_music_listening")
 
+[node name="CinemaScreenProjection" type="Node" parent="."]
+script = ExtResource("31_screen_projection")
+
 [node name="CinemaSeatSystem" type="Node" parent="."]
 script = ExtResource("25_seat_system")
+
+[connection signal="listening_progress" from="CinemaMusicListening" to="GameplayHUD" method="_on_listening_progress"]

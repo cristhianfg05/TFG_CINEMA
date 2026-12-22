@@ -9,6 +9,7 @@ var manager: Node
 var viewport: SubViewport
 var pose: Node3D
 var sweep_time := 0.0
+var sweep_duration := SWEEP_DURATION
 
 func _ready() -> void:
 	name = "BroomFirstPersonView"
@@ -40,7 +41,9 @@ func _ready() -> void:
 	camera.add_child(pose)
 	manager = get_tree().get_first_node_in_group("gameplay_manager")
 	if manager:
-		manager.broom_swept.connect(func(): sweep_time = SWEEP_DURATION)
+		manager.broom_swept.connect(func():
+			sweep_duration = minf(SWEEP_DURATION, float(manager.broom_interval) * 0.90)
+			sweep_time = sweep_duration)
 	_update_pose()
 
 func _process(delta: float) -> void:
@@ -53,7 +56,7 @@ func _process(delta: float) -> void:
 	_update_pose()
 
 func _update_pose() -> void:
-	var elapsed := SWEEP_DURATION - sweep_time
+	var elapsed := SWEEP_DURATION * (1.0 - sweep_time / sweep_duration)
 	var reach := 0.0
 	if sweep_time > 0.0:
 		if elapsed < 0.07:

@@ -1,0 +1,34 @@
+{
+  "family": "ceiling_light_on",
+  "status": "discarded",
+  "feedback": "Primera tanda descartada. El timbre del 01 sirve como referencia para versiones mas cortas y concisas.",
+  "model": "Stable Audio 3 Small-SFX (sm-sfx)",
+  "backend": "local TFLite CPU / same-s decoder",
+  "steps": 16,
+  "cfg": 1.0,
+  "seconds": 3.0,
+  "target_lufs": -20,
+  "candidates": [
+    {
+      "id": "01",
+      "seed": 601,
+      "prompt": "A single ceiling floodlight switching on in a large empty cinema auditorium. One short rounded electrical relay clunk, a brief soft low ballast buzz, then a spacious hollow room reverberation fading away. Distinct immediate attack, quiet clean background. Gentle stylized game sound, restrained volume, no music, no speech, no static, no crackling.",
+      "raw": "audio_source/raw/sfx/ceiling_light_on_candidate_01.wav",
+      "output": "audio_source/generated/sfx/ceiling_light_on/ceiling_light_on_candidate_01.wav"
+    },
+    {
+      "id": "02",
+      "seed": 602,
+      "prompt": "One theater spotlight powering on in an empty auditorium. A crisp but gentle mechanical ka-chunk from an electrical contactor, followed by a tiny smooth electrical hum that quickly stops. Short natural echo in a large vacant room. One isolated activation with a clear beginning and a soft reverberant tail. Soft cartoon game sound effect, no voice, no music, no hiss, no static noise.",
+      "raw": "audio_source/raw/sfx/ceiling_light_on_candidate_02.wav",
+      "output": "audio_source/generated/sfx/ceiling_light_on/ceiling_light_on_candidate_02.wav"
+    },
+    {
+      "id": "03",
+      "seed": 603,
+      "prompt": "An overhead floodlight being switched on once in a silent empty cinema hall. Soft metal relay click into a short hollow rounded thunk, with a subtle electrical power-up tone and a light roomy echo trailing off. Compact single event, satisfying and understated, suitable for repeating as rows of lights turn on. Clean stylized game audio, no speech, no music, no distortion, no static or sustained buzzing.",
+      "raw": "audio_source/raw/sfx/ceiling_light_on_candidate_03.wav",
+      "output": "audio_source/generated/sfx/ceiling_light_on/ceiling_light_on_candidate_03.wav"
+    }
+  ]
+}

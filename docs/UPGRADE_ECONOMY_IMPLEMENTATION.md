@@ -7,8 +7,7 @@ Fuente funcional: `ArbolMejoras.md`.
 - Sala 1 mantiene su arquitectura actual y contiene 280 residuos procedurales: 240 de 1 unidad/moneda y 40 de 2 unidades/monedas, para 320 monedas base posibles.
 - La semilla del reparto se conserva en el guardado. Hay residuos sobre butacas, bajo su borde accesible, entre filas y en pasillos; los recipientes pueden aparecer tumbados y una guarda física impide que terminen bajo el suelo.
 - La economía de monedas, costes, capacidades, tamaños, cantidades, niveles, límites y multiplicadores usa enteros.
-- El reloj perdido vale 25 monedas y se conserva en un inventario independiente de la basura.
-- La mesa y el cajón de objetos perdidos ya no están en Sala 1. El cubo junto a la salida usa el GLB de `source/general/Papelera.glb`.
+- El cubo junto a la salida usa el GLB de `source/general/Papelera.glb`.
 - El catálogo activo contiene 14 ramas y dos compras: Aspiradora y Boti. La pestaña general se llama `Limpieza`: comienza por Manos ágiles, Bolsa reforzada y Sacos cerrados, incorpora Sprint y elimina la rama provisional de correr agachado.
 - `El ojo que todo lo ve` es una habilidad activa de tres niveles. Revela únicamente la basura perteneciente a la sala actual y actualiza el conjunto revelado cuando el jugador cambia de sala.
 - `UpgradeMenu` se abre y se cierra con Tab sin pausar el juego, respeta otros modales y compra niveles independientes.
@@ -17,7 +16,7 @@ Fuente funcional: `ArbolMejoras.md`.
 - La habilidad Sacos cerrados crea y guarda bolsas físicas visibles: `E` breve las suelta, `E` mantenida las lanza y la papelera las absorbe por proximidad antes de acreditar su valor entero.
 - Los sacos libres o llevados se entregan cuando su collider entra en una esfera de 1 m centrada en la abertura de la papelera, independientemente del ángulo de llegada.
 - Sprint usa una reserva persistente representada por una barra central dorada sobre fondo rojo oscuro. Se oculta al estar llena y sus niveles reducen la recarga completa de 7 a 3 segundos.
-- El HUD usa los iconos aportados para capacidad de basura, objetos perdidos, Mano y Aspiradora; los dos contadores de inventario son tarjetas independientes del mismo tamaño.
+- El HUD usa los iconos aportados para capacidad de basura, Mano y Aspiradora.
 - La capacidad de basura se representa como una máscara vertical dentro del icono: la versión dorada se revela al llenarse, el máximo permanece dentro y el volumen actual se muestra al lado. Se conserva el pulso de recogida.
 - Debajo del dinero aparecen el acceso visual al diario con su tecla Tab y las habilidades activas adquiridas. Sacos cerrados usa la tecla `1` y muestra su cantidad; El ojo que todo lo ve usa `2` y muestra su cooldown persistente.
 - Tab dispone de detección física de respaldo, y la recogida añade 0,75 m de margen al raycast para compensar la altura de la cámara sin rebalancear los valores del árbol.
@@ -58,7 +57,6 @@ Godot genera los `.import` y `.uid` correspondientes a estos recursos al detecta
 ## Archivos modificados
 
 - `project.godot`
-- `resources/lost_items/cheap_watch.tres`
 - `resources/trash/trash_definition.gd`
 - `resources/trash/bottle.tres`
 - `resources/trash/bucket.tres`
@@ -73,7 +71,6 @@ Godot genera los `.import` y `.uid` correspondientes a estos recursos al detecta
 - `scenes/main/main.tscn`
 - `scripts/gameplay_hud.gd`
 - `scripts/gameplay_manager.gd`
-- `scripts/lost_found_box.gd`
 - `scripts/manager_npc.gd`
 - `scripts/pause_menu.gd`
 - `scripts/player_controller.gd`

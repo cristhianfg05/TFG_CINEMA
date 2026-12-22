@@ -53,7 +53,12 @@ func _discover(recording_id: String) -> void:
 
 func _enqueue(recording_id: String) -> void:
 	if not _pending.has(recording_id):
-		_pending.append(recording_id)
+		# Let a letter-close or figure recording precede the final goodbye if
+		# both are waiting while the player reads the archive.
+		if recording_id != "18" and _pending.has("18"):
+			_pending.insert(_pending.find("18"), recording_id)
+		else:
+			_pending.append(recording_id)
 
 
 func _on_recording_found(recording_id: String) -> void:
@@ -66,6 +71,11 @@ func _evaluate_progress() -> void:
 		_discover("02")
 	if not _manager.is_recording_found("14") and _manager.is_hammer_unlocked():
 		_discover("14")
+	if not _manager.is_recording_found("18") and _manager.is_document_found("Doc11"):
+		for photo_id in ["foto_primer_dia", "foto_despacho", "foto_sesion_familiar"]:
+			if not _manager.is_collectible_found(photo_id):
+				return
+		_discover("18")
 
 
 func _on_room_changed(room_id: StringName) -> void:
@@ -105,6 +115,13 @@ func _evaluate_figure_milestones() -> void:
 		_discover("17")
 
 
+func has_pending_figure_recording() -> bool:
+	for id in ["09", "10", "17"]:
+		if _manager.is_recording_found(id) and not _manager.is_recording_heard(id):
+			return true
+	return false
+
+
 func _is_figure(definition: Dictionary) -> bool:
 	var number := int(definition.get("number", 0))
-	return not definition.is_empty() and number >= 1 and number <= 10 and String(definition.get("display_type", "")) != "poster"
+	return not definition.is_empty() and number >= 1 and number <= 10 and String(definition.get("display_type", "")) not in ["poster", "photo"]

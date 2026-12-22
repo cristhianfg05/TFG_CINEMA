@@ -1,0 +1,23 @@
+[
+  {
+    "id": "01",
+    "duration_seconds": 0.55,
+    "peak_dbfs": -3.21,
+    "tail_sample_identical_after_200ms": true,
+    "clipped_samples": 0
+  },
+  {
+    "id": "02",
+    "duration_seconds": 0.55,
+    "peak_dbfs": -4.21,
+    "tail_sample_identical_after_200ms": true,
+    "clipped_samples": 0
+  },
+  {
+    "id": "03",
+    "duration_seconds": 0.55,
+    "peak_dbfs": -5.21,
+    "tail_sample_identical_after_200ms": true,
+    "clipped_samples": 0
+  }
+]

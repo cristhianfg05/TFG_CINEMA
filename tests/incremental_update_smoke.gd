@@ -49,18 +49,18 @@ func _run() -> void:
 	await test_secondary_bin_sack(manager)
 	manager.upgrade_levels["quick_hands"] = 1
 	manager._apply_upgrades()
-	expect(is_equal_approx(manager.get_deposit_interval(),0.48),"Hands1 must use the slower 0.48s delivery")
+	expect(is_equal_approx(manager.get_deposit_interval(),0.40),"Hands1 must use the 0.40s delivery")
 	var waiting_item: Node = registry.proxies.values()[0]
 	manager._pickup_cooldown_remaining = 0.3
 	var feedback_time := manager._pickup_reject_feedback_remaining
 	expect(not manager.request_collect(waiting_item,main.get_node("Player")),"Cooldown accepted another pickup")
 	expect(manager._pickup_reject_feedback_remaining==feedback_time,"Hands1 cooldown played rejection feedback")
 	manager._pickup_cooldown_remaining = 0.0
-	test_broom_shop(manager)
+	test_broom_pickup(manager)
 	manager.upgrade_levels["quick_hands"] = 5
 	manager.upgrade_levels["reinforced_bag"] = 5
 	manager._apply_upgrades()
-	expect(manager.bag_capacity==220 and is_equal_approx(manager.get_deposit_interval(),.20),"Final bag/deposit cadence")
+	expect(manager.bag_capacity==240 and is_equal_approx(manager.get_deposit_interval(),11.0/75.0),"Final bag/deposit cadence")
 	manager.room_completed = true
 	manager._check_monetary_objectives()
 	expect(not manager.claimed_objective_rewards.has("room_01_clean"), "The 95% exit must not pay the 100% cleaning objective")
@@ -73,7 +73,7 @@ func _run() -> void:
 	expect(registry.proxies.size()<=256 and registry.bodies.size()<=48,"Near-field physics budget exceeded")
 	manager._save_progress()
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-	expect(saved is Dictionary and int(saved.version)==14,"Versioned save not written")
+	expect(saved is Dictionary and int(saved.version)==GameplayManager.SAVE_VERSION,"Versioned save not written")
 	expect(saved.bag_contents.is_empty() and saved.claimed_objective_rewards.has("room_01_clean"),"Bag/objective state missing in save")
 	var proxy: Node = registry.proxies.values()[0]
 	var collected_id := String(proxy.world_item_id)
@@ -128,7 +128,7 @@ func _run() -> void:
 	expect(manager.legacy_bag_units==2 and manager.deposit_one() and manager.deposit_one() and manager.coins==2252,"Legacy bag value was not preserved")
 	manager._save_progress()
 	saved=JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-	expect(int(saved.version)==14 and saved.purchased_tools.has("broom"),"Migration was not versioned")
+	expect(int(saved.version)==GameplayManager.SAVE_VERSION and saved.purchased_tools.has("broom"),"Migration was not versioned")
 	expect(FileAccess.file_exists(SAVE+".pre_incremental.bak"),"Migration did not preserve a backup")
 	manager._load_progress()
 	expect(manager.coins==2252,"Loading migrated save refunded the retired tool twice")
@@ -150,15 +150,17 @@ func _run() -> void:
 	else: print("INCREMENTAL_UPDATE_SMOKE_FAILED: ",failures)
 	quit(0 if failures.is_empty() else 1)
 
-func test_broom_shop(manager: GameplayManager) -> void:
+func test_broom_pickup(manager: GameplayManager) -> void:
 	var previous := manager.coins
 	manager.coins=2000
-	expect(manager.purchase_tool(&"broom"),"Broom could not be bought in the existing shop")
+	var broom := manager.get_parent().get_node("Room01Blockout/StartingBroom") as ToolDisplay
+	broom.interact(get_first_node_in_group("player"))
+	expect(manager.owns_tool(&"broom") and manager.equipped_tool=="broom" and manager.coins==2000,"The starting broom was not picked up for free")
 	for branch in [&"broom_speed",&"broom_width"]:
 		expect(manager.purchase_upgrade(branch) and manager.purchase_upgrade(branch),"Broom branch could not buy both upgrades")
 		expect(not manager.purchase_upgrade(branch),"Broom gained an unrequested third upgrade")
-	expect(manager.coins==925,"Broom or its upgrades charged the wrong cents")
-	expect(is_equal_approx(manager.broom_interval,.55) and is_equal_approx(manager.broom_width,1.60),"Broom upgrades did not change gameplay")
+	expect(manager.coins==1670,"Broom upgrades charged the wrong cents")
+	expect(is_equal_approx(manager.broom_interval,.45) and is_equal_approx(manager.broom_width,1.90),"Broom upgrades did not change gameplay")
 	manager.coins=previous
 	manager.equip_tool(&"")
 

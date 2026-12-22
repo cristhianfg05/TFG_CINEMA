@@ -1,7 +1,7 @@
 class_name RecordingCatalog
 extends RefCounted
 
-# 15 and 18 are intentionally undefined until their text and triggers arrive.
+# 15 remains pending narrative approval. 18 closes the family-photo discovery.
 # The archive exposes only discovered definitions, never the planned total.
 const INTRO_LINES := [
 	"Vamos, arriba. La sesión ha terminado y alguien tiene que recoger esto.",
@@ -86,9 +86,10 @@ const DEFINITIONS: Array[Dictionary] = [
 	]},
 	{"id": "14", "lines": [
 		"Las salas vuelven a responder.",
-		"Queda una más. No aparece en los planos",
-		"porque pedí que levantaran una pared delante.",
-		"En mi despacho está la maza. Podrás echarla abajo sin problema.",
+		"Queda algo más. Al fondo del ala izquierda, detrás del muro.",
+		"Pedí que lo cerraran yo. Allí guardé algunas cosas",
+		"que no sabía dónde poner… ni cómo seguir mirando.",
+		"En mi despacho está la maza. Esta vez, prefiero que lo abras.",
 	]},
 	{"id": "16", "lines": [
 		"Escribí esa carta tres veces.",
@@ -101,6 +102,15 @@ const DEFINITIONS: Array[Dictionary] = [
 		"Entonces Clara ha ganado. Yo escondí la última en esta sala",
 		"y ella nunca dejó de buscarla.",
 		"Dile que…",
+	]},
+	{"id": "18", "lines": [
+		"Clara, hay días en los que tengo que leer tu nombre antes de llamarte.",
+		"Hoy no. Hoy sé que estás en la habitación de al lado",
+		"y que tu madre está preparando café.",
+		"Quería grabar esto mientras todavía pudiera decirlo bien.",
+		"Gracias por volver. Por quedaros.",
+		"Lo mejor de todos estos años fue teneros aquí conmigo.",
+		"Cuando cierres el Palace, llévate las fotos. Y sal un rato al sol.",
 	]},
 ]
 

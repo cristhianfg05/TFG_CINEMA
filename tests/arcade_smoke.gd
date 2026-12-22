@@ -25,7 +25,7 @@ func _run() -> void:
 	var second_machine = main.find_child("LeftCorridorArcade", true, false)
 	_expect(manager != null and arcade != null and machine != null, "Arcade dependencies are missing")
 	_expect(second_machine != null and machine.has_node("ObjectiveVisibility") and second_machine.has_node("ObjectiveVisibility"), "Both arcades need camera-discovery sensors")
-	_expect(manager.get_total_collectible_count() == 10, "Only the ten figures should be collectibles")
+	_expect(manager.get_total_collectible_count() == 13, "Expected ten figures and three family photos")
 	var intro = get_first_node_in_group("game_intro")
 	if intro and intro.has_method("complete_immediately"):
 		intro.complete_immediately()

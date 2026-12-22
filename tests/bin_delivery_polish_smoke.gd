@@ -25,8 +25,8 @@ func _run() -> void:
 	for level in 6:
 		manager.upgrade_levels["quick_hands"]=level
 		manager._apply_upgrades()
-		var expected: float=[.60,.48,.40,.32,.256,.20][level]
-		expect(is_equal_approx(manager.get_deposit_interval(),expected),"Wrong slower delivery cadence at level %d" % level)
+		var expected: float=[.50,.40,1.0/3.0,4.0/15.0,.20,11.0/75.0][level]
+		expect(is_equal_approx(manager.get_deposit_interval(),expected),"Wrong delivery cadence at level %d" % level)
 	expect(manager.reject_audio.volume_db<=-28.0,"Pickup rejection is still too loud")
 	for definition in manager.ONE_UNIT_DEFINITIONS+manager.TWO_UNIT_DEFINITIONS:
 		var pool: Array=bin._deposit_models[String(definition.id)]
@@ -80,7 +80,15 @@ func _run() -> void:
 	manager.stop_deposit()
 	manager.begin_deposit(bin)
 	manager.stop_deposit()
-	expect(manager.bag_volume==1,"Rapid E presses bypassed the slower delivery cadence")
+	expect(manager.bag_volume==1,"Rapid E presses bypassed the delivery cadence")
+	manager._update_progressive_deposit(manager.get_deposit_interval()-0.01)
+	manager.begin_deposit(bin)
+	manager.stop_deposit()
+	expect(manager.bag_volume==1,"Delivery accepted another object before its cooldown")
+	manager._update_progressive_deposit(0.02)
+	manager.begin_deposit(bin)
+	manager.stop_deposit()
+	expect(manager.bag_volume==0,"Delivery did not resume after the new cooldown")
 	main.queue_free()
 	for frame in 5: await process_frame
 	print("BIN_DELIVERY_POLISH_OK" if failures.is_empty() else "BIN_DELIVERY_POLISH_FAILED")

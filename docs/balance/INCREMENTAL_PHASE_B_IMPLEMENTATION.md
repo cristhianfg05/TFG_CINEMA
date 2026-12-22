@@ -12,7 +12,6 @@ Fecha: 03-11-2026. Implementación de las decisiones aprobadas después de Fase 
 - La mano y la aspiradora recogen todas las categorías. La escoba mueve todas, nunca mete basura en la bolsa ni genera dinero. Solo Q recorre mano → escoba → aspiradora entre las herramientas disponibles; selecciona el rombo intermedio del HUD.
 - Escoba por 1,50 en el despacho. Solo dos ramas, cada una con dos compras: intervalo 1,20 → 0,85 → 0,55 s; ancho 0,75 → 1,15 → 1,60 m. Usa el modelo nuevo, icono dorado, vista en primera persona, barrido horizontal y sonido suave.
 - Boti no aparece en herramientas, tienda, inventario ni ramas activas. Sus assets y sus precios históricos permanecen exclusivamente para preservar recursos legacy y calcular la migración. No se reintroduce la pinza.
-- Objetos perdidos en espera, sin rediseño. No se utiliza su recompensa para financiar el cálculo económico.
 
 ## Densidad y física
 

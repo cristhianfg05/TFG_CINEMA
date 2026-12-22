@@ -4,7 +4,6 @@ extends CanvasLayer
 const UpgradeCatalog := preload("res://resources/upgrades/upgrade_catalog.gd")
 const PointerTheme := preload("res://scripts/pointer_theme.gd")
 const HUD_FONT := preload("res://assets/fonts/PalaceHUD-Bold.ttf")
-const INSPECTABLE_TOOLS: Array[StringName] = [&"hand_vacuum", &"broom"]
 const CHARCOAL := Color("17191d")
 const BURGUNDY := Color("42141d")
 const BURGUNDY_LIGHT := Color("71303a")
@@ -61,17 +60,13 @@ func is_open() -> bool:
 
 
 func open_shop() -> void:
-	for tool_id in INSPECTABLE_TOOLS:
-		if _manager == null or not _manager.owns_tool(tool_id):
-			open_tool(tool_id)
-			return
 	open_tool(&"vacuum")
 
 
 func open_tool(tool_id: StringName, source_display: Node = null) -> void:
 	var intro := get_tree().get_first_node_in_group("game_intro")
 	var normalized_id: StringName = &"vacuum" if tool_id == &"hand_vacuum" else tool_id
-	if _manager == null or get_tree().paused or normalized_id not in [&"vacuum", &"broom"]:
+	if _manager == null or get_tree().paused or normalized_id != &"vacuum":
 		return
 	if intro and intro.has_method("is_active") and intro.is_active():
 		return
@@ -220,12 +215,8 @@ func _rebuild_preview() -> void:
 	_preview_viewport.add_child(_preview_root)
 	var model := packed.instantiate() as Node3D
 	_preview_root.add_child(model)
-	if _current_tool_id == &"vacuum":
-		model.scale = Vector3.ONE * 1.75
-		model.position = Vector3(0.0, 0.13, 0.0)
-	else:
-		model.scale = Vector3.ONE * 1.18
-		model.position = Vector3(0.0, -0.02, 0.0)
+	model.scale = Vector3.ONE * 1.75
+	model.position = Vector3(0.0, 0.13, 0.0)
 	_remove_preview_gameplay_nodes(model)
 
 

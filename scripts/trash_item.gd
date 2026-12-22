@@ -154,7 +154,7 @@ func get_world_item_id() -> String:
 	return world_item_id
 
 
-func begin_collection(collector: Node3D, on_arrived: Callable) -> bool:
+func begin_collection(collector: Node3D, on_arrived: Callable, animation_scale := 1.0) -> bool:
 	if _is_being_collected or collector == null or not is_instance_valid(collector):
 		return false
 	_is_being_collected = true
@@ -174,8 +174,8 @@ func begin_collection(collector: Node3D, on_arrived: Callable) -> bool:
 	_collection_start_rotation = rotation
 	_collection_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_collection_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_collection_tween.tween_method(_animate_collection, 0.0, 1.0, 0.32)
-	_collection_tween.parallel().tween_property(self, "scale", Vector3.ONE * 0.12, 0.32)
+	_collection_tween.tween_method(_animate_collection, 0.0, 1.0, 0.32 * animation_scale)
+	_collection_tween.parallel().tween_property(self, "scale", Vector3.ONE * 0.12, 0.32 * animation_scale)
 	_collection_tween.tween_callback(_finish_collection_animation)
 	return true
 

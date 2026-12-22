@@ -7,8 +7,6 @@ script = ExtResource("1_manager")
 
 [node name="TrashItems" type="Node3D" parent="." unique_id=1605643498]
 
-[node name="LostItems" type="Node3D" parent="." unique_id=1534110201]
-
 [node name="SealedBags" type="Node3D" parent="." unique_id=725642313]
 
 [node name="PickupAudio" type="AudioStreamPlayer" parent="." unique_id=747518147]

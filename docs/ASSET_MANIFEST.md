@@ -12,8 +12,6 @@ Registrar aquí cada asset que pase del concepto a producción. Los estados perm
 | P-TRASH-006 | Pajita | Primitiva provisional | — | Generada en ejecución | importado | Codex | FASE 2 |
 | P-TRASH-007 | Palomitas | Primitiva provisional | — | Generada en ejecución | importado | Codex | FASE 2 |
 | P-TRASH-008 | Cubo de palomitas | Primitiva provisional | — | Generada en ejecución | importado | Codex | FASE 2 |
-| P-LOST-001 | Reloj barato | Primitiva procedural provisional | — | Generada en ejecución | importado | Codex | FASE 3; brillo emisivo pulsante |
-| P-PROP-001 | Cajón de objetos perdidos | Primitiva provisional | — | `scenes/gameplay/lost_found_box.tscn` | importado | Codex | FASE 3 |
 | P-CHAR-001 | Encargado | Personaje provisional con primitivas | — | `scenes/characters/manager_placeholder.tscn` | importado | Codex | FASE 3; sustituible en FASE 4 |
 | P-CHAR-002 | Espectador base | Personaje provisional con primitivas | — | `scenes/characters/spectator_placeholder.tscn` | importado | Codex | FASE 3; dos variantes de color con idle |
 | P-SCREEN-001 | Imagen de película provisional | Textura procedural | — | Generada en ejecución | importado | Codex | FASE 3; atardecer pixelado, no es película final |
@@ -29,7 +27,6 @@ Registrar aquí cada asset que pase del concepto a producción. Los estados perm
 | UI-003 | Referencia HUD CineSweep | Concepto de interfaz aportado | `assets/gptphoto_models/hud_gameplay_cinesweep.png` | — | concepto | Usuario | Referencia de jerarquía y distribución; no se muestra como textura en juego |
 | UI-004 | Referencia menú de colección | Concepto de interfaz aportado | `assets/gptphoto_models/DiseñoMenuColeccionable_Habilidades_Notas.png` | — | concepto | Usuario | Referencia para Habilidades, Figuras y Documentos |
 | UI-005 | Icono de capacidad de basura | PNG aportado | `assets/models/source/general/bolsa_icono.png` | Mismo archivo | importado | Usuario | Contador superior del inventario, `actual / capacidad` |
-| UI-006 | Icono de objetos perdidos | PNG aportado | `assets/models/source/general/objetosPerdidos_icono.png` | Mismo archivo | importado | Usuario | Contador inferior de objetos encontrados |
 | UI-007 | Icono de mano | PNG aportado | `assets/models/source/general/mano_icono.png` | Mismo archivo | importado | Usuario | Herramienta manual del HUD |
 | UI-009 | Icono de aspiradora | PNG aportado | `assets/models/source/general/aspiradora_icono.png` | Mismo archivo | importado | Usuario | Herramienta Aspiradora del HUD tras comprarla |
 | UI-010 | Iconos dorados de mejoras | PNG aportados | `assets/models/source/general/upgrade_icons/` | Mismos archivos | importado | Usuario | Sustituyen los iconos del Tab para Limpieza, Aspiradora y Boti; los recursos retirados no se exportan |

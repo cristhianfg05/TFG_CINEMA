@@ -11,7 +11,6 @@
 - La capacidad de los sacos cerrados coincide con la capacidad actual de la bolsa del jugador.
 - La basura normal ocupa 1 unidad y vale 1 moneda.
 - Botellas, cubos de palomitas y objetos voluminosos ocupan 2 unidades y valen 2 monedas.
-- El objeto perdido de la primera versión vale 25 monedas y no consume capacidad de basura.
 
 # Tienda de herramientas del manager
 
@@ -191,7 +190,7 @@ Valores iniciales:
 - Batería: 8 segundos de uso continuo.
 - Recarga: velocidad ×1.
 - Solo recoge basura pequeña compatible.
-- No recoge botellas, cubos, bandejas ni objetos perdidos.
+- No recoge botellas, cubos ni bandejas.
 - La batería se recarga automáticamente mientras no se utiliza.
 
 ## Alcance de aspiración
@@ -342,8 +341,7 @@ La primera sala contiene:
 
 - 50 basuras de valor 1.
 - 10 basuras de valor 2.
-- Un objeto perdido de 25 monedas.
-- Total disponible: 95 monedas.
+- Total disponible: 70 monedas.
 
 Compras razonables después de la primera sala:
 

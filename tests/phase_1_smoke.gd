@@ -38,6 +38,8 @@ func _run() -> void:
 	var main := main_scene.instantiate()
 	root.add_child(main)
 	await process_frame
+	# Movement checks begin after the seated opening releases player control.
+	main.get_node("GameIntro").complete_immediately()
 	await physics_frame
 
 	var player = main.get_node_or_null("Player")
@@ -195,11 +197,9 @@ func _run() -> void:
 		)
 
 	var trash_bin := main.get_node_or_null("TrashBin") as Node3D
-	var lost_found := main.get_node_or_null("LostFoundBox") as Node3D
 	var manager_node := main.get_node_or_null("Manager") as Node3D
 	_expect(trash_bin != null and trash_bin.position.z >= 14.45 and trash_bin.position.z < 15.0, "Trash bin must be flush with the exit wall")
 	_expect(trash_bin != null and is_equal_approx(absf(trash_bin.rotation_degrees.y), 180.0), "Entrance trash bin opening must face the screen")
-	_expect(lost_found == null, "Lost-items box must wait for the future office")
 	_expect(manager_node == null, "Manager desk must wait for the future office")
 
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

@@ -16,7 +16,13 @@ desbloquean carteles coleccionables.
 
 El juego conserva el nombre y la música/SFX aprobados, pero ahora se presenta
 como una cabina pixel-art de principios de los noventa. La cinta avanza por tres
-carriles y la avería solo puede repararse cuando alcanza la franja dorada.
+carriles. El punto blanco marca el centro del carrete. Cuando entra en el aro
+del carril seleccionado, este pasa de dorado a verde y aparece «¡YA!». La
+comprobación de la tecla y el aviso comparten `_repair_target()`. El radio
+exterior es de 12 píxeles lógicos y el centro está en Y = 143, de modo que
+ambos extremos, 131 y 155, cuentan como acierto. Los segmentos giran dentro
+del aro sin alterar el radio. El acierto muestra una marca de verificación
+y el fallo, una cruz roja con el detalle de la penalización al pie.
 `A/D` o izquierda/derecha cambia de carril, `E`/espacio repara y mantener `S`
 ralentiza la cinta mientras queda energía de foco. Una pulsación prematura o
 una avería perdida cuesta una vida. Cada quinto carrete es cian: da dos
@@ -38,7 +44,7 @@ La velocidad de la cinta ahora va de 41 a 48,5 px/s en Normal y de 50 a
 
 `GameplayManager` guarda la mayor dificultad superada en cada máquina.
 Normal completa el objetivo Normal; Difícil completa Normal y Difícil, incluso
-si se juega directamente en ese modo. Los diez coleccionables son solo figuras.
+si se juega directamente en ese modo. El archivo incluye diez figuras y tres fotos.
 Al cargar un guardado anterior, los antiguos carteles obtenidos se convierten
 en victorias equivalentes y se crea una copia del guardado previo.
 

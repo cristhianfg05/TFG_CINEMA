@@ -16,8 +16,8 @@ const ACTIVE_ABILITIES: Array[Dictionary] = [
 ]
 
 const TOOL_DEFINITIONS := {
-	"vacuum": {"title": "ASPIRADORA DE MANO", "description": "Aspira la basura. Sí, nada más: aspira. Ah, bueno, las pilas son una mierda, a no ser que compres mejores...", "description_with_broom": "Esto sí que es una compra de verdad y no como la escoba que compraste antes... Sí, hace lo que crees que hace: aspira la basura. ¿En serio sigues leyendo? No hay que ser ningún genio, la verdad.", "cost": 1200, "icon": "vacuum", "model": "res://assets/models/source/tools/aspiradora.glb"},
-	"broom": {"title": "ESCOBA", "description": "Es una escoba, no sé qué descripción esperabas que pusiera. ¿De verdad sigues leyendo esperando una descripción? Bueno, ahí va: la escoba barre. De nada.", "cost": 150, "icon": "broom", "model": "res://assets/pipeline/props/cinema_broom.glb"},
+	"vacuum": {"title": "ASPIRADORA DE MANO", "description": "Aspira la basura. Sí, nada más: aspira. Ah, bueno, las pilas son una mierda, a no ser que compres mejores...", "description_with_broom": "Esto sí que es una compra de verdad. La escoba que recogiste antes te salió gratis... Sí, hace lo que crees que hace: aspira la basura. ¿En serio sigues leyendo? No hay que ser ningún genio, la verdad.", "cost": 900, "icon": "vacuum", "model": "res://assets/models/source/tools/aspiradora.glb"},
+	"broom": {"title": "ESCOBA", "description": "Es una escoba, no sé qué descripción esperabas que pusiera. ¿De verdad sigues leyendo esperando una descripción? Bueno, ahí va: la escoba barre. De nada.", "cost": 0, "icon": "broom", "model": "res://assets/pipeline/props/cinema_broom.glb"},
 }
 
 # Prices and replacement values are deliberately centralized here for balancing.
@@ -30,7 +30,7 @@ const LEGACY_BRANCHES: Array[Dictionary] = [
 	{"id": "multi_pickup", "category": "collection", "title": "Recogida múltiple", "description": "Recoge varios objetos válidos visibles alrededor del puntero.", "icon": "multi_pickup", "effect": "manual_multi", "initial": 1.0, "costs": [80, 190, 420, 850], "values": [2.0, 3.0, 4.0, 5.0], "unit": "objetos"},
 	{"id": "manual_reach", "category": "collection", "title": "Alcance manual", "description": "Aumenta la distancia de interacción manual.", "icon": "manual_reach", "effect": "manual_reach", "initial": 1.5, "costs": [25, 70, 160, 350], "values": [1.75, 2.0, 2.3, 2.6], "unit": "m"},
 	{"id": "recycle_value", "category": "collection", "title": "Valor de reciclaje", "description": "Multiplica el valor base entero de cada entrega.", "icon": "recycle_value", "effect": "recycle_multiplier", "initial": 1.0, "costs": [200, 600, 1400, 3000], "values": [2.0, 3.0, 4.0, 5.0], "unit": "×"},
-	{"id": "all_seeing_eye", "category": "collection", "title": "El ojo que todo lo ve", "description": "Revela temporalmente toda la basura de la sala, incluso detrás de obstáculos.", "icon": "all_seeing_eye", "effect": "all_seeing_eye", "initial": 0.0, "costs": [120, 300, 700], "values": [5.0, 8.0, 12.0], "cooldowns": [180.0, 120.0, 60.0], "unit": "s"},
+{"id": "all_seeing_eye", "category": "collection", "title": "El ojo que todo lo ve", "description": "Resalta la basura de la sala donde lo activas, incluso a través de las paredes y después de salir.", "icon": "all_seeing_eye", "effect": "all_seeing_eye", "initial": 0.0, "costs": [120, 300, 700], "values": [5.0, 8.0, 12.0], "cooldowns": [180.0, 120.0, 60.0], "unit": "s"},
 
 	{"id": "vacuum_reach", "category": "vacuum", "tool": "vacuum", "title": "Alcance de aspiración", "description": "Aumenta el radio de aspiración compatible.", "icon": "vacuum", "effect": "vacuum_reach", "initial": 1.5, "costs": [220, 500, 1050, 2000], "values": [2.0, 2.5, 3.25, 4.0], "unit": "m"},
 	{"id": "vacuum_battery", "category": "vacuum", "tool": "vacuum", "title": "Batería", "description": "Aumenta el uso continuo de la aspiradora.", "icon": "battery", "effect": "vacuum_battery", "initial": 8.0, "costs": [180, 420, 900, 1800], "values": [12.0, 18.0, 26.0, 40.0], "unit": "s"},
@@ -50,14 +50,47 @@ static func _make_incremental_branches() -> Array[Dictionary]:
 			continue
 		var branch := original.duplicate(true)
 		branch.costs = Rules.COSTS[String(branch.id)].duplicate()
-		if branch.id == "reinforced_bag":
-			branch.initial = 25.0
-			branch.values = [40.0,65.0,100.0,150.0,220.0]
-		if branch.id == "quick_hands":
-			branch.description = "Acelera recogida y entrega. El primer nivel permite mantener pulsado para recoger sin repetir clics."
+		match branch.id:
+			"quick_hands":
+				branch.description = "Acelera la recogida con la mano, la entrada de residuos en la aspiradora y la entrega. Desde el nivel I puedes recoger manteniendo pulsado."
+				branch.values = [0.60, 0.50, 0.40, 0.30, 0.22]
+				branch.animation_scale = [0.90, 0.80, 0.70, 0.60, 0.50]
+			"reinforced_bag":
+				branch.initial = 25.0
+				branch.values = [40.0, 65.0, 100.0, 150.0, 240.0]
+			"sealed_bags":
+				branch.description = "Cierra bolsas de basura y entrega el saco entero de una vez."
+				branch.values = [1.0, 2.0, 3.0, 4.0, 5.0]
+				branch.level_details = ["Cierra una bolsa llena y entrégala de una vez.", "Cierra también bolsas parcialmente llenas.", "Vacía toda la bolsa directamente con una pulsación al mirar una papelera.", "Aumenta el radio de absorción de los sacos de 1 a 1,8 m.", "Cierre automático opcional al llenar la bolsa. Actívalo aquí."]
+			"sprint":
+				branch.values = [5.4, 6.0, 6.6, 7.1, 7.5]
+				branch.secondary = [3.5, 5.0, 7.0, 9.0, 12.0]
+			"multi_pickup":
+				branch.description = "Recoge varios residuos visibles y ensancha el cono de succión de la aspiradora."
+				branch.neighbor_radius = [1.15, 1.30, 1.45, 1.60]
+				branch.cone_angle = [58.0, 60.0, 63.0, 65.0]
+			"manual_reach":
+				branch.values = [1.80, 2.20, 2.65, 3.10]
+			"recycle_value":
+				branch.description = "Cada sala de cine que limpias al 100 % aumenta el multiplicador de reciclaje. Completa las cuatro salas para alcanzar ×5."
+				branch.automatic = true
+			"all_seeing_eye":
+				branch.description = "Resalta la basura de la sala donde lo activas, incluso a través de paredes y tras salir de la sala."
+				branch.values = [8.0, 15.0, 20.0]
+				branch.cooldowns = [90.0, 60.0, 45.0]
+				branch.charges = [1, 2, 2]
+				branch.level_details = ["Una carga de visión.", "Dos cargas que se recuperan de forma independiente.", "En una sala limpia al 95 %, activa la visión hasta recoger el último residuo."]
+			"vacuum_reach":
+				branch.initial = 2.0
+				branch.values = [2.60, 3.20, 3.80, 4.50]
+			"vacuum_battery":
+				branch.initial = 12.0
+				branch.values = [18.0, 26.0, 38.0, 55.0]
+			"vacuum_recharge":
+				branch.values = [1.60, 2.30, 3.20, 4.50]
 		result.append(branch)
-	result.append({"id":"broom_speed","category":"broom","tool":"broom","title":"Velocidad de barrido","description":"Reduce la pausa entre barridos.","icon":"broom","initial":1.20,"costs":[125,300],"values":[0.85,0.55],"unit":"s"})
-	result.append({"id":"broom_width","category":"broom","tool":"broom","title":"Ancho de barrido","description":"Mueve más basura con cada barrido.","icon":"broom","initial":0.75,"costs":[150,350],"values":[1.15,1.60],"unit":"m"})
+	result.append({"id":"broom_speed","category":"broom","tool":"broom","title":"Velocidad de barrido","description":"Reduce la pausa entre barridos.","icon":"broom","initial":1.20,"costs":Rules.COSTS.broom_speed.duplicate(),"values":[0.72,0.45],"unit":"s"})
+	result.append({"id":"broom_width","category":"broom","tool":"broom","title":"Ancho de barrido","description":"Mueve más basura con cada barrido. Con ambas ramas completas, reúne los residuos delante de ti.","icon":"broom","initial":0.75,"costs":Rules.COSTS.broom_width.duplicate(),"values":[1.35,1.90],"unit":"m"})
 	return result
 
 
@@ -80,6 +113,13 @@ static func get_value(branch: Dictionary, level: int) -> float:
 	if level <= 0:
 		return float(branch.get("initial", 0.0))
 	var values: Array = branch.get("values", [])
+	return float(values[clampi(level - 1, 0, values.size() - 1)])
+
+
+static func get_level_modifier(branch: Dictionary, key: String, level: int, fallback: float) -> float:
+	var values: Array = branch.get(key, [])
+	if level <= 0 or values.is_empty():
+		return fallback
 	return float(values[clampi(level - 1, 0, values.size() - 1)])
 
 

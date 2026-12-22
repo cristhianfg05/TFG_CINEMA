@@ -83,12 +83,13 @@ static func archive_tab(button_node: Button, selected: bool) -> void:
 	button_node.add_theme_color_override("font_pressed_color", Color("17191d"))
 
 
-static func wire_focus(control: Control) -> void:
+static func wire_focus(control: Control, focus_on_hover := true) -> void:
 	control.focus_mode = Control.FOCUS_ALL
-	control.mouse_entered.connect(func():
-		if control.is_visible_in_tree() and not (control is BaseButton and control.disabled):
-			control.grab_focus()
-	)
+	if focus_on_hover:
+		control.mouse_entered.connect(func():
+			if control.is_visible_in_tree() and not (control is BaseButton and control.disabled):
+				control.grab_focus()
+		)
 	if control is BaseButton:
 		Pointer.set_button_cursor(control)
 

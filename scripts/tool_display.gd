@@ -6,6 +6,7 @@ extends Node3D
 @export var visual_scale := Vector3.ONE
 @export var visual_rotation_degrees := Vector3.ZERO
 @export var interaction_size := Vector3(0.8, 0.7, 0.8)
+@export var pick_up_directly := false
 
 var _highlight_material: StandardMaterial3D
 
@@ -21,10 +22,17 @@ func _ready() -> void:
 
 
 func get_interaction_prompt() -> String:
+	if pick_up_directly:
+		return "[E] Coger escoba"
 	return "[E] Inspeccionar"
 
 
 func interact(_player: Node) -> void:
+	if pick_up_directly:
+		var manager := get_tree().get_first_node_in_group("gameplay_manager") as GameplayManager
+		if manager != null and manager.purchase_tool(tool_id):
+			remove_after_purchase()
+		return
 	var shop := get_tree().get_first_node_in_group("tool_shop_panel")
 	if shop and shop.has_method("open_tool"):
 		shop.open_tool(tool_id, self)

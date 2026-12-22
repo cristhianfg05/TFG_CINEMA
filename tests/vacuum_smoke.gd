@@ -18,6 +18,7 @@ func _run() -> void:
 	root.add_child(main)
 	await process_frame
 	await physics_frame
+	main.get_node("GameIntro").complete_immediately()
 	var manager = get_first_node_in_group("gameplay_manager")
 	var player = get_first_node_in_group("player")
 	var hud = get_first_node_in_group("gameplay_hud")
@@ -27,15 +28,15 @@ func _run() -> void:
 	for branch_id in [&"vacuum_reach", &"vacuum_battery", &"vacuum_recharge"]:
 		for level in 4:
 			_expect(manager.purchase_upgrade(branch_id), "Vacuum upgrade failed: %s level %d" % [branch_id, level + 1])
-	_expect(is_equal_approx(manager.vacuum_reach, 4.0), "Maximum vacuum reach was not applied")
-	_expect(is_equal_approx(manager.vacuum_battery, 40.0), "Maximum vacuum battery was not applied")
-	_expect(is_equal_approx(manager.vacuum_recharge, 4.0), "Maximum vacuum recharge was not applied")
+	_expect(is_equal_approx(manager.vacuum_reach, 4.5), "Maximum vacuum reach was not applied")
+	_expect(is_equal_approx(manager.vacuum_battery, 55.0), "Maximum vacuum battery was not applied")
+	_expect(is_equal_approx(manager.vacuum_recharge, 4.5), "Maximum vacuum recharge was not applied")
 	hud._update_vacuum_hud(0.0)
 	_expect(hud._vacuum_view_container.visible, "Equipped vacuum HUD viewport is hidden: %s" % manager.get_vacuum_state())
 	_expect(hud._vacuum_view_root.get_node_or_null("AxisCorrection/Model") != null, "Vacuum HUD viewport does not contain the supplied model")
-	_expect(is_equal_approx(hud._tool_slots.anchor_left, 0.5) and is_equal_approx(hud._tool_slots.anchor_right, 0.5), "Tool selector is not centered")
-	_expect(hud._sprint_bar.position.y < hud._tool_slots.position.y, "Sprint bar is not above the tool selector")
-	_expect(hud._tool_slots.position.y + hud._tool_slots.size.y <= hud._vacuum_battery_gauge.position.y - 2.0, "Tool selector overlaps the vacuum battery gauge")
+	_expect(is_equal_approx(hud._tool_slots.anchor_left, 1.0) and is_equal_approx(hud._tool_slots.anchor_right, 1.0), "Tool selector is not at the lower right")
+	_expect(hud._sprint_bar.anchor_left == 0.5 and hud._sprint_bar.anchor_right == 0.5, "Sprint bar is not centered")
+	_expect(hud._vacuum_battery_gauge.anchor_left == 1.0 and hud._vacuum_battery_gauge.anchor_right == 1.0, "Battery indicator is no longer in the tool cluster")
 	_expect(hud._vacuum_battery_gauge.position.x > 0.0 and hud._vacuum_battery_gauge.size.x < 150.0, "Vacuum battery is not aligned below the vacuum tool card")
 	_expect(hud._vacuum_battery_bar.size.x > hud._vacuum_battery_bar.size.y * 6.0, "Vacuum battery is not a horizontal bar")
 	_expect(hud._vacuum_view_container.anchor_left == 0.0 and hud._vacuum_view_root.position.x > 0.5 and absf(hud._vacuum_view_root.rotation_degrees.z) < 14.0 and hud._vacuum_viewport.get_camera_3d().fov >= 40.0, "Vacuum view is not framed as a forward-held tool")
@@ -45,14 +46,18 @@ func _run() -> void:
 	_expect(hud._vacuum_wind_streaks[0].mesh is ArrayMesh and hud._vacuum_wind_streaks[0].material_override.vertex_color_use_as_albedo, "Airflow must use tapered translucent ribbons, not rigid quads")
 	_expect(hud._vacuum_view_container.anchor_left == 0.0 and hud._vacuum_view_container.anchor_right == 1.0, "Vacuum viewport can still crop the view instead of covering the full screen")
 
-	var item = null
-	for candidate in get_nodes_in_group("trash_item"):
-		if candidate.get_room_id() == &"room_01":
-			item = candidate
-			break
-	_expect(item != null, "Room 1 has no trash for the vacuum test")
-	item.global_position = player.camera.global_position - player.camera.global_basis.z * 2.0 + Vector3.DOWN * 0.28
-	item.linear_velocity = Vector3.ZERO
+	# Stage a real dense-trash entry in clear space. Ordinary trash is now
+	# represented by a proxy, and the registry manages its rigid body.
+	player.set_physics_process(false)
+	manager.set_physics_process(false)
+	player.global_position = Vector3(100, 0, 100)
+	player.reset_camera_interpolation()
+	var registry: Node = manager.get_dense_registry()
+	registry._interior_regions.append(AABB(Vector3(94, -1, 94), Vector3(12, 8, 12)))
+	var index: int = registry.add_entry(preload("res://resources/trash/ticket.tres"), &"room_01", "test:vacuum:boosted", player.camera.global_position - player.camera.global_basis.z * 2.0 + Vector3.DOWN * 0.28, Vector3.ZERO)
+	registry._refresh_proxies()
+	await physics_frame
+	var item: Node = registry.proxies[index]
 	manager.bag_volume = manager.bag_capacity
 	var charge_before := float(manager.get_vacuum_state().charge)
 	manager.set_vacuum_trigger_held(true)
@@ -60,7 +65,7 @@ func _run() -> void:
 	hud._update_vacuum_hud(0.0)
 	_expect(manager.get_vacuum_state().active, "Holding primary action did not activate the vacuum")
 	_expect(float(manager.get_vacuum_state().charge) < charge_before, "Vacuum battery did not drain")
-	_expect(is_instance_valid(item) and item.linear_velocity.length() > 0.01, "A full bag stopped physical suction")
+	_expect(registry.bodies.has(index) and registry.bodies[index].body.linear_velocity.length() > 0.01, "A full bag stopped physical suction")
 	_expect(hud._vacuum_battery_gauge.visible and hud._vacuum_battery_bar.value < 100.0 and hud._vacuum_wind_root.visible, "Horizontal battery bar or inward wind feedback is missing")
 
 	manager.set_vacuum_trigger_held(false)
@@ -72,7 +77,9 @@ func _run() -> void:
 	manager.bag_volume = 0
 	manager._reserved_bag_units = 0
 	var units := int(item.definition.size_units)
-	item.global_position = player.camera.global_position - player.camera.global_basis.z * 0.65 + Vector3.DOWN * 0.10
+	registry._retire_body(index)
+	registry._set_position(index, player.camera.global_position - player.camera.global_basis.z * 0.65 + Vector3.DOWN * 0.10, Vector3.ZERO)
+	await physics_frame
 	manager.set_vacuum_trigger_held(true)
 	manager._update_vacuum(0.05)
 	await create_timer(0.38).timeout

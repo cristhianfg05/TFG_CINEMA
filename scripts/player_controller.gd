@@ -61,6 +61,7 @@ var _is_crouching: bool = false
 var _respawn_transform: Transform3D
 var _capsule: CapsuleShape3D
 var _focused_interactable: Node
+var _resume_hand_pickup := false
 var _previous_eye_position: Vector3
 var _current_eye_position: Vector3
 var _sprint_unlocked := false
@@ -174,6 +175,19 @@ func get_view_motion_state() -> Dictionary:
 		"sprinting": _is_sprinting,
 		"phase": _camera_bob_time,
 	}
+
+
+func _input(event: InputEvent) -> void:
+	if not _resume_hand_pickup:
+		return
+	if event.is_action_released("collect_item") or event.is_action_released("collect_hand_secondary"):
+		if not Input.is_action_pressed("collect_item") and not Input.is_action_pressed("collect_hand_secondary"):
+			_resume_hand_pickup = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_resume_hand_pickup = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -395,6 +409,7 @@ func is_game_intro_active() -> bool:
 func set_cinematic_locked(locked: bool) -> void:
 	_cinematic_locked = locked
 	if locked:
+		_resume_hand_pickup = false
 		velocity = Vector3.ZERO
 		_sack_hold_active = false
 		_set_focused_interactable(null)
@@ -439,6 +454,10 @@ func _update_interaction() -> void:
 	var carrying_sack: bool = bool(manager and manager.has_method("has_carried_sack") and manager.has_carried_sack())
 	var vacuum_equipped: bool = bool(manager and String(manager.equipped_tool) == "vacuum")
 	var broom_equipped: bool = bool(manager and String(manager.equipped_tool) == "broom")
+	var held := Input.is_action_pressed("collect_item") or Input.is_action_pressed("collect_hand_secondary")
+	var pressed := Input.is_action_just_pressed("collect_item") or Input.is_action_just_pressed("collect_hand_secondary")
+	if not held or vacuum_equipped or broom_equipped or carrying_sack:
+		_resume_hand_pickup = false
 	var target: Node = null if carrying_sack else get_interaction_target() as Node
 	if target == null or not target.has_method("get_interaction_prompt"):
 		target = null
@@ -450,23 +469,29 @@ func _update_interaction() -> void:
 		prompt = "[E] Soltar saco  ·  Mantén [E] Lanzar"
 	elif _focused_interactable and is_instance_valid(_focused_interactable):
 		prompt = _focused_interactable.get_interaction_prompt()
+		var repeat_hand: bool = held and manager != null and manager.get_upgrade_level(&"quick_hands") >= 1
+		# A held base-hand click interrupted by a figure gets one pickup after
+		# its commentary. Quick Hands already handles repeated pickups.
+		if _resume_hand_pickup and not repeat_hand:
+			var director := get_parent().get_node_or_null("RecordingDirector")
+			repeat_hand = director == null or not director.has_pending_figure_recording()
 		if (
 			not vacuum_equipped and not broom_equipped
-			and (Input.is_action_just_pressed("collect_item") or (manager and manager.get_upgrade_level(&"quick_hands") >= 1 and Input.is_action_pressed("collect_item") and manager.can_pick_up_now() and _focused_interactable.is_in_group("trash_item") and manager.can_collect(_focused_interactable.definition)))
 			and _focused_interactable.has_method("collect_interact")
+			and (pressed or (repeat_hand and manager.can_pick_up_now()
+				and _focused_interactable.is_in_group("trash_item") and manager.can_collect(_focused_interactable.definition)))
 		):
 			_focused_interactable.collect_interact(self)
+			_resume_hand_pickup = false
 		elif (
 			Input.is_action_just_pressed("interact")
 			and not _sack_hold_active
 			and _focused_interactable.has_method("interact")
 		):
+			var figure := _focused_interactable as CollectiblePickup
 			_focused_interactable.interact(self)
-		elif (
-			Input.is_action_just_pressed("primary_action")
-			and _focused_interactable.has_method("primary_interact")
-		):
-			_focused_interactable.primary_interact(self)
+			if figure != null and held and not vacuum_equipped and not broom_equipped:
+				_resume_hand_pickup = manager.is_collectible_found(figure.collectible_id)
 	interaction_prompt_changed.emit(prompt)
 	if manager and broom_equipped and Input.is_action_pressed("collect_item"):
 		manager.sweep_with_broom()
@@ -516,6 +541,7 @@ func sit_in_cinema_seat(seat: Node3D) -> bool:
 		return false
 	manager.set_vacuum_trigger_held(false)
 	_seat_entry_position = global_position
+	_resume_hand_pickup = false
 	_sitting_seat = seat
 	_sitting_room_id = seat.room_id
 	_sitting_collision_layer = collision_layer

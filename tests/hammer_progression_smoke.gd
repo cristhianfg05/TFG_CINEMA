@@ -15,6 +15,7 @@ func _run() -> void:
 	var main := scene.instantiate()
 	root.add_child(main)
 	await process_frame
+	main.get_node("GameIntro").complete_immediately()
 	await physics_frame
 	var manager := main.get_node("GameplayManager") as GameplayManager
 	var access_messages: Array[String] = []
@@ -70,7 +71,7 @@ func _run() -> void:
 	var hud := main.get_node("GameplayHUD")
 	_expect(not hud.is_gameplay_hud_visible() and not hud._coin_canvas.visible and main.get_node("Player")._cinematic_locked, "Pickup did not hide all HUD layers and lock movement")
 	var menu := main.get_node("UpgradeMenu") as UpgradeMenu
-	_expect(menu._is_hammer_cinematic_active(), "TAB menu did not recognize the pickup lock")
+	_expect(menu._is_gameplay_cinematic_active(), "TAB menu did not recognize the pickup lock")
 	var pause_menu := main.get_node("PauseMenu")
 	var pause_event := InputEventAction.new()
 	pause_event.action = &"pause"

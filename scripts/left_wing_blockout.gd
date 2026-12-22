@@ -10,10 +10,18 @@ const WINE := preload("res://resources/materials/cinema_panel_wine.tres")
 const FLOOR := preload("res://resources/materials/corridor_worn_floor.tres")
 const WARM_LIGHT := preload("res://resources/materials/cinema_step_light.tres")
 const TRASH_SCENE := preload("res://scenes/gameplay/trash_item.tscn")
-const LOST_FOUND_SCENE := preload("res://scenes/gameplay/lost_found_box.tscn")
 const TABLE_SCENE := preload("res://assets/models/source/decoration/MesaCuadrada.glb")
+const OFFICE_LOCKER := preload("res://assets/models/source/decoration/ArmarioMetalico.glb")
+const OFFICE_FONT := preload("res://assets/fonts/PalaceHUD-Bold.ttf")
+const ARCHIVE_PRINT := preload("res://shaders/palace_archive_print.gdshader")
+# In programme order. The action and horror illustrations have reversed file numbers.
+const OFFICE_POSTERS := [
+	preload("res://assets/models/source/general/cartelSala1.png"),
+	preload("res://assets/models/source/general/cartelSala2.png"),
+	preload("res://assets/models/source/general/cartelSala4.png"),
+	preload("res://assets/models/source/general/cartelSala3.png"),
+]
 const VACUUM_SCENE := preload("res://assets/models/source/tools/aspiradora.glb")
-const BROOM_SCENE := preload("res://assets/pipeline/props/cinema_broom.glb")
 const STOOL_SCENE := preload("res://assets/models/source/decoration/Taburete.glb")
 const ARCADE_SCENE := preload("res://assets/models/source/decoration/MaquinaRecreativa.glb")
 const ROUND_TABLE_SCENE := preload("res://assets/models/source/decoration/MesaRedonda.glb")
@@ -23,6 +31,7 @@ const POTATO_DISPLAY_SCENE := preload("res://assets/models/source/decoration/Exp
 const ENTRY_POSTER_SCENE := preload("res://assets/models/source/general/cartelPeliculas.glb")
 const PosterMaterialScript := preload("res://scripts/cinema_poster_material.gd")
 const CeilingPlafonGrid := preload("res://scripts/cinema_ceiling_plafon_grid.gd")
+const InteriorFloor := preload("res://scripts/cinema_interior_floor.gd")
 const MANAGER_LEVER_BOX_SCENE := preload("res://scenes/props/manager_lever_box.tscn")
 const ToolDisplayScript := preload("res://scripts/tool_display.gd")
 const HAMMER_SCENE := preload("res://assets/pipeline/props/manager_mallet.glb")
@@ -174,7 +183,8 @@ func _build_corridor() -> void:
 	var corridor_center_z := (CORRIDOR_MIN_Z + CORRIDOR_MAX_Z) * 0.5
 	var ceiling_depth := CORRIDOR_MAX_Z - CORRIDOR_CEILING_MIN_Z
 	var ceiling_center_z := (CORRIDOR_CEILING_MIN_Z + CORRIDOR_MAX_Z) * 0.5
-	_add_solid("CorridorFloor", Vector3(23.0, 0.20, corridor_depth), Vector3(-0.5, -0.10, corridor_center_z), FLOOR)
+	var floor_body := _add_solid("CorridorFloor", Vector3(23.0, 0.20, corridor_depth), Vector3(-0.5, -0.10, corridor_center_z), FLOOR)
+	InteriorFloor.seal(floor_body, WALL_HEIGHT)
 	_add_solid("CorridorCeiling", Vector3(23.0, 0.20, ceiling_depth), Vector3(-0.5, WALL_HEIGHT + 0.10, ceiling_center_z), CHARCOAL)
 	# The north face is Room 1's existing rear wall; leaving it untouched avoids
 	# doubled collision and guarantees the existing 3 m exit opening remains exact.
@@ -216,7 +226,8 @@ func _build_corridor() -> void:
 func _build_office_shell() -> void:
 	# Extend the manager's floor to the same north/south reach as the corridor.
 	# The end wall stops 0.24 m short of Room 3's wall to avoid coplanar faces.
-	_add_solid("OfficeFloor", Vector3(7.0, 0.20, 10.0), Vector3(-15.5, -0.10, 20.0), FLOOR)
+	var floor_body := _add_solid("OfficeFloor", Vector3(7.0, 0.20, 10.0), Vector3(-15.5, -0.10, 20.0), FLOOR)
+	InteriorFloor.seal(floor_body, WALL_HEIGHT)
 	_add_solid("OfficeCeiling", Vector3(7.0, 0.20, 10.0), Vector3(-15.5, WALL_HEIGHT + 0.10, 20.0), CHARCOAL)
 	_add_layered_wall_z("OfficeNorth", OFFICE_MIN_X, OFFICE_MAX_X, CORRIDOR_MIN_Z)
 	_add_layered_wall_z("OfficeSouth", OFFICE_MIN_X, OFFICE_MAX_X, OFFICE_MAX_Z)
@@ -379,7 +390,6 @@ func _build_office_contents() -> void:
 	add_child(table_collision)
 
 	_add_tool_display(&"hand_vacuum", VACUUM_SCENE, Vector3(-14.6, 0.82, 16.15), Vector3(0, 135, 0), Vector3(1.0, 0.55, 0.65))
-	_add_tool_display(&"broom", BROOM_SCENE, Vector3(-12.8, 0.04, 15.51), Vector3(-12, 0, 0), Vector3(0.62, 1.55, 0.72))
 	var hammer_pickup := Node3D.new()
 	hammer_pickup.name = "ManagerHammerPickup"
 	hammer_pickup.set_script(HammerPickupScript)
@@ -398,11 +408,115 @@ func _build_office_contents() -> void:
 	hammer_pickup.add_child(hammer_body)
 	add_child(hammer_pickup)
 
-	var lost_found := LOST_FOUND_SCENE.instantiate() as Node3D
-	lost_found.name = "ManagerLostFoundBox"
-	lost_found.position = Vector3(-18.10, 0.0, 20.75)
-	lost_found.rotation_degrees.y = -35.0
-	add_child(lost_found)
+	_build_office_decor()
+
+
+func _build_office_decor() -> void:
+	# Keep the approach to the levers and desk clear.
+	_add_static_decoration("OfficeLocker", OFFICE_LOCKER, Vector3(-18.54, 0, 22.87),
+		Vector3.ONE * 1.94, Vector3(0, 90, 0), Vector3(0.64, 1.94, 1.27))
+	_add_static_decoration("OfficeSofa", ARMCHAIR_SCENE, Vector3(-12.64, 0, 22.99),
+		Vector3.ONE, Vector3(0, -90, 0), Vector3(0.95, 1.0, 1.97))
+	var manager := get_tree().get_first_node_in_group("gameplay_manager") as GameplayManager
+	if manager:
+		for path in ["OfficeLocker", "OfficeSofa"]:
+			var shape := get_node(path).get_child(1) as CollisionShape3D
+			var size := (shape.shape as BoxShape3D).size
+			manager.get_dense_registry().register_placement_blocker(shape.global_transform * AABB(-size * 0.5, size))
+
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color("d19850")
+	brass.roughness = 0.48
+	# Facing west from the entrance, room numbers increase towards -Z.
+	var archive_z := 18.68
+	_add_visual_box("ArchiveBacking", Vector3(0.06, 2.15, 6.18), Vector3(-18.84, 1.41, archive_z), CHARCOAL)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.19, 1.785)
+	for i in OFFICE_POSTERS.size():
+		var at := Vector3(-18.78, 1.515, archive_z + (1.5 - i) * 1.50)
+		_add_visual_box("ArchiveFrame", Vector3(0.09, 1.92, 1.33), at, brass)
+		_add_visual_box("ArchiveMat", Vector3(0.034, 1.85, 1.26), at + Vector3.RIGHT * 0.055, CHARCOAL)
+		var poster := MeshInstance3D.new()
+		poster.name = "ArchivePoster_%02d" % (i + 1)
+		var print_material := ShaderMaterial.new()
+		print_material.shader = ARCHIVE_PRINT
+		print_material.set_shader_parameter("art", OFFICE_POSTERS[i])
+		poster.material_override = print_material
+		poster.mesh = quad
+		poster.position = at + Vector3.RIGHT * 0.077
+		poster.rotation.y = PI * 0.5
+		add_child(poster)
+		_office_text("SALA  %02d" % (i + 1), Vector3(-18.77, 0.45, at.z), PI * 0.5, 0.12)
+		_add_visual_box("ArchiveWash", Vector3(0.09, 0.04, 1.15), Vector3(-18.69, 2.52, at.z), WARM_LIGHT)
+	_office_sign("PALACE    /    ARCHIVO DE ESTRENOS", Vector3(-18.8, 3.04, archive_z), PI * 0.5, 4.48, brass)
+	_office_sign("CONTROL DE SALAS", Vector3(-15.5, 2.98, 24.55), PI, 2.55, brass)
+	_build_ticket_board(brass)
+	for spot in [Vector3(-17.88, 2.54, archive_z), Vector3(-14.76, 2.55, 15.96), Vector3(-15.5, 2.55, 23.75)]:
+		if spot.x > -17.0:
+			var facing := Vector3.BACK if spot.z < 17.0 else Vector3.FORWARD
+			var at: Vector3 = spot - facing * 0.7
+			_add_visual_box("PictureLightHood", Vector3(1.46, 0.105, 0.20), at, brass)
+			_add_visual_box("PictureLight", Vector3(1.36, 0.046, 0.11), at - Vector3.UP * 0.06 + facing * 0.05, WARM_LIGHT)
+		var light := OmniLight3D.new()
+		light.name = "OfficeAccent"
+		light.position = spot
+		light.light_color = Color("ffd699")
+		light.light_energy = 0.84
+		light.omni_range = 3.15
+		light.shadow_enabled = false
+		add_child(light)
+
+
+func _build_ticket_board(brass: Material) -> void:
+	# Doc5 records the same four totals. Clara's ticket refers to the 6-C seat in Docs 1 and 2.
+	var slate := ShaderMaterial.new()
+	slate.shader = preload("res://shaders/office_chalkboard.gdshader")
+	slate.set_shader_parameter("lettering", preload("res://assets/pipeline/textures/office_ticket_ledger.svg"))
+	_add_visual_box("LedgerFrame", Vector3(2.5, 1.12, 0.085), Vector3(-14.76, 1.82, 15.18), brass)
+	_add_visual_box("LedgerBoard", Vector3(2.42, 1.04, 0.035), Vector3(-14.76, 1.82, 15.23), CHARCOAL)
+	var writing := MeshInstance3D.new()
+	writing.name = "ChalkLettering"
+	var face := QuadMesh.new()
+	face.size = Vector2(2.41, 1.036)
+	face.material = slate
+	writing.mesh = face
+	writing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	writing.position = Vector3(-14.76, 1.82, 15.25)
+	add_child(writing)
+	_add_visual_box("ChalkTray", Vector3(2.50, 0.034, 0.14), Vector3(-14.76, 1.276, 15.27), brass)
+	var chalk := StandardMaterial3D.new()
+	chalk.albedo_color = Color("f7f0d7")
+	_add_visual_box("Chalk", Vector3(0.125, 0.025, 0.025), Vector3(-15.53, 1.305, 15.29), chalk).rotation.y = -0.11
+	var pink := StandardMaterial3D.new()
+	pink.albedo_color = Color("ff9caa")
+	_add_visual_box("PinkChalk", Vector3(0.087, 0.025, 0.025), Vector3(-13.94, 1.305, 15.30), pink).rotation.y = 0.24
+
+
+func _office_sign(caption: String, at: Vector3, yaw: float, width: float, brass: Material) -> void:
+	var normal := Vector3.BACK.rotated(Vector3.UP, yaw)
+	var tangent := Vector3.RIGHT.rotated(Vector3.UP, yaw)
+	_add_visual_box("SignEdge", Vector3(width, 0.55, 0.095), at, brass).rotation.y = yaw
+	_add_visual_box("SignFace", Vector3(width - 0.065, 0.48, 0.04), at + normal * 0.047, CHARCOAL).rotation.y = yaw
+	for side in [-1, 1]:
+		for i in 3:
+			var length := 0.63 - 0.14 * absf(i - 1.0)
+			var center := at + tangent * float(side) * (width * 0.5 + length * 0.5) + Vector3.UP * (i - 1.0) * 0.11
+			_add_visual_box("SignWing", Vector3(length, 0.045, 0.055), center, brass).rotation.y = yaw
+	_office_text(caption, at + normal * 0.074, yaw, minf(0.23, width * 1.52 / caption.length()))
+
+
+func _office_text(caption: String, at: Vector3, yaw: float, height: float) -> void:
+	var lettering := Label3D.new()
+	lettering.name = "OfficeLettering"
+	lettering.text = caption
+	lettering.font = OFFICE_FONT
+	lettering.font_size = 64
+	lettering.pixel_size = height / 64.0
+	lettering.outline_size = 0
+	lettering.modulate = Color("ffdb91")
+	lettering.position = at
+	lettering.rotation.y = yaw
+	add_child(lettering)
 
 
 func _add_tool_display(id: StringName, model: PackedScene, at: Vector3, rotation: Vector3, interaction_size: Vector3) -> void:

@@ -108,7 +108,7 @@ func _input(event: InputEvent) -> void:
 func _build_interface() -> void:
 	_header = Label.new()
 	_header.name = "CollectiblesHeader"
-	_header.text = "COLECCIONABLES ENCONTRADOS 0 / 10"
+	_header.text = "COLECCIONABLES ENCONTRADOS 0 / 13"
 	_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_header.add_theme_font_size_override("font_size", 31)
 	_header.add_theme_color_override("font_color", CREAM)
@@ -140,7 +140,11 @@ func _build_interface() -> void:
 	_grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_grid.add_theme_constant_override("h_separation", 9)
 	_grid.add_theme_constant_override("v_separation", 10)
-	grid_panel.add_child(_grid)
+	var grid_scroll := ScrollContainer.new()
+	grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	grid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid_panel.add_child(grid_scroll)
+	grid_scroll.add_child(_grid)
 
 	var preview_panel := PanelContainer.new()
 	preview_panel.name = "CollectiblePreviewPanel"
@@ -168,7 +172,7 @@ func _build_interface() -> void:
 	model_panel.add_child(_large_preview_host)
 	_empty_message = Label.new()
 	_empty_message.name = "EmptyCollectibleMessage"
-	_empty_message.text = "Selecciona una figura encontrada"
+	_empty_message.text = "Selecciona un coleccionable encontrado"
 	_empty_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_empty_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_empty_message.add_theme_font_size_override("font_size", 20)
@@ -317,6 +321,8 @@ func _display_collectible(collectible_id: String) -> void:
 	_detail_title.text = String(definition.title).to_upper()
 	_detail_description.text = String(definition.description)
 	var synopsis := String(definition.get("film_synopsis", ""))
+	if String(definition.get("display_type", "")) == "photo":
+		synopsis = "Mantén el clic izquierdo y arrastra para girar la foto y leer el reverso."
 	_detail_synopsis.text = synopsis
 	_detail_synopsis.visible = not synopsis.is_empty()
 	_dragging = false
@@ -337,7 +343,7 @@ func _clear_large_preview() -> void:
 	_detail_synopsis.visible = false
 	_empty_message = Label.new()
 	_empty_message.name = "EmptyCollectibleMessage"
-	_empty_message.text = "Selecciona una figura encontrada"
+	_empty_message.text = "Selecciona un coleccionable encontrado"
 	_empty_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_empty_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_empty_message.add_theme_font_size_override("font_size", 20)
@@ -406,6 +412,15 @@ func _make_preview(definition: Dictionary, resolution: Vector2i, interactive: bo
 		var preview_rotation: Vector3 = definition.get("preview_rotation", Vector3.ZERO)
 		model.rotation_degrees = preview_rotation
 		pivot.add_child(model)
+		if String(definition.get("display_type", "")) == "photo":
+			# Neutral print colours in the archive; world photographs still react to light.
+			for part in model.find_children("*", "MeshInstance3D", true, false):
+				for surface in part.mesh.get_surface_count():
+					var print_material := part.mesh.surface_get_material(surface) as StandardMaterial3D
+					if print_material != null:
+						var neutral := print_material.duplicate() as StandardMaterial3D
+						neutral.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+						part.set_surface_override_material(surface, neutral)
 	var key_light := DirectionalLight3D.new()
 	key_light.rotation_degrees = Vector3(-38, -28, 0)
 	key_light.light_color = Color("ffd59b")
@@ -422,6 +437,9 @@ func _make_preview(definition: Dictionary, resolution: Vector2i, interactive: bo
 	var camera := Camera3D.new()
 	camera.name = "PreviewCamera"
 	camera.fov = 31.0
+	if String(definition.get("display_type", "")) == "photo":
+		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		camera.size = 3.0 if interactive else 5.5
 	camera.look_at_from_position(Vector3(0, 0.22, 7.0 if interactive else 5.0), Vector3(0, 0.18, 0), Vector3.UP)
 	world_root.add_child(camera)
 	camera.current = true

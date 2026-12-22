@@ -27,7 +27,7 @@ Queda pendiente escuchar y ajustar los niveles en una partida interactiva con Go
 
 ## Controles y captura de residuos — 2026-11-05
 
-Mano, escoba y aspiradora usan `collect_item` (clic derecho). Mantenerlo repite el barrido al ritmo de la escoba y mantiene encendida la aspiradora; soltarlo detiene la succión. El clic izquierdo conserva las interacciones ajenas a estas tres herramientas, incluido el golpe de maza.
+Mano, escoba y aspiradora usan `collect_item` (clic izquierdo). Mantenerlo repite el barrido al ritmo de la escoba y mantiene encendida la aspiradora; soltarlo detiene la succión. La maza usa `primary_action`, también en clic izquierdo.
 
 Se reprodujo que un residuo atraído podía quedar fuera del cono calculado desde la boquilla antes de alcanzar la zona de recogida, especialmente al apuntar al suelo. El cono y la comprobación de visibilidad ahora parten de la cámara; se conserva el alcance desde la boquilla y la entrada animada en la bolsa al llegar al jugador. La bolsa llena y los muros siguen impidiendo recoger.
 

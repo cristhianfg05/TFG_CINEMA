@@ -12,7 +12,7 @@
 - `CinemaRoomAudioSystem` owns four instances of `CinemaRoomAudioController`, bound to the large screen speakers and all authored lateral wall speakers in each room.
 - Each disabled room plays `assets/audio/ambience/room_radio_static_loop.wav` on two spatial Ambience players at the large speakers. Activation fades that static down and the approved room theme up over 0.7 seconds. Room 2 uses `music_room2_03.wav`, Room 3 uses the approved Action 01 and Room 4 uses the approved Fear 03.
 - A separate wall-speaker emitter produces a 0.45–0.85 s interference burst from one randomly chosen lateral speaker every 18–32 s. It is audible only while the player is inside that room and can play softly over the room's music. The same existing static WAV is reused; no new static asset was synthesized.
-- The lateral speakers play the room's approved music through individual short-range 3D emitters on the `Music` bus. Room 1 uses the existing `music_room1_03.wav` from the end of the stand-up intro; Rooms 2, 3 and 4 start their approved themes when activated. The same stream feeds large and lateral speakers through this controller.
+- The lateral speakers use short-range 3D emitters on the `Music` bus. Each room starts its own theme on activation. Room 1 plays `music_room1_02_loop.wav` on both the large and lateral speakers.
 - Lateral emitter levels are -39 dB for music (raised 3 dB) and -27 dB for occasional interference (raised 2 dB); inverse-distance attenuation, room gating and the 18–32 s interference interval remain unchanged.
 - When the player enters an activated room with a movie theme, global music ducks to -48 dB over 1.2 seconds; it recovers on exit. An activated room without its own theme does not duck the global track.
 

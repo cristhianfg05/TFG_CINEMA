@@ -2,7 +2,7 @@
 
 Estas tablas sustituyen las capacidades e hipótesis de entrega de la propuesta histórica de Fase A. Se calculan desde los precios y recompensas activos. Los tiempos de entrega son matemáticos, no una duración medida de la partida.
 
-53 compras, coste total **265,70**. Recompensas fijas de objetivos: hasta **12,00**, sin multiplicador de reciclaje. Las dos rutas solo cuentan los **5,00** de los objetivos de limpieza, acreditados al terminar cada zona para simplificar (el juego los concede al cumplirse el objetivo). No cuentan documentos, películas, recreativas, coleccionables ni objetos perdidos.
+53 compras, coste total **265,70**. Recompensas fijas de objetivos: hasta **12,00**, sin multiplicador de reciclaje. Las dos rutas solo cuentan los **5,00** de los objetivos de limpieza, acreditados al terminar cada zona para simplificar (el juego los concede al cumplirse el objetivo). No cuentan documentos, películas, recreativas ni coleccionables.
 
 ## Salas y descargas mínimas
 

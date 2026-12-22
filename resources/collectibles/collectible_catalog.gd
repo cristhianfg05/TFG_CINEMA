@@ -1,7 +1,11 @@
 class_name CollectibleCatalog
 extends RefCounted
 
-const TOTAL_SLOTS := 10
+const FIGURE_TOTAL := 10
+const TOTAL_SLOTS := 13
+const PHOTO_01 := preload("res://assets/pipeline/collectibles/family_photos/family_photo_01.glb")
+const PHOTO_02 := preload("res://assets/pipeline/collectibles/family_photos/family_photo_02.glb")
+const PHOTO_03 := preload("res://assets/pipeline/collectibles/family_photos/family_photo_03.glb")
 const FIGURE_01 := preload("res://assets/models/source/collectibles/1.glb")
 const FIGURE_02 := preload("res://assets/models/source/collectibles/2.glb")
 const FIGURE_03 := preload("res://assets/models/source/collectibles/3.glb")
@@ -85,9 +89,30 @@ const DEFINITIONS: Array[Dictionary] = [
 	},
 	{
 		"id": "dama_de_la_linterna", "number": 10, "title": "La Dama de la Linterna",
-		"location": "Pendiente: vitrina dañada de la Antigua Sala Palace, aún no construida.",
+		"location": "En el suelo del espacio de recuerdos, detrás del muro del ala izquierda.",
 		"description": "Una acomodadora sostiene una pequeña luz frente a una fila de butacas vacías. La pintura está mucho más cuidada que en las demás figuras. En la base hay dos iniciales grabadas a mano: E. R.",
 		"model_scene": FIGURE_10, "preview_scale": Vector3.ONE * 1.15, "preview_offset": Vector3(0, 0.16, 0),
+		"found": false, "viewed": false,
+	},
+	{
+		"id": "foto_primer_dia", "number": 11, "title": "El primer día", "display_type": "photo",
+		"location": "Balda del espacio de recuerdos.",
+		"description": "Una fotografía de Mateo, Elena y Clara frente al Palace el día de su apertura. En el reverso hay una anotación escrita mucho después.\n\nDetrás puede leerse:\n«Nuestra primera foto al abrir el cine. Clara no soltaba las palomitas y Elena decía que el cartel había quedado torcido.\n\nHoy he vuelto a mirar el resultado del médico. Después he buscado esta foto. Todavía recuerdo aquel día. Quería dejarlo escrito.\n\n—Mateo»",
+		"model_scene": PHOTO_01, "preview_scale": Vector3.ONE * 6.5, "preview_offset": Vector3(0, 0.18, 0),
+		"found": false, "viewed": false,
+	},
+	{
+		"id": "foto_despacho", "number": 12, "title": "Siempre en el despacho", "display_type": "photo",
+		"location": "Balda del espacio de recuerdos.",
+		"description": "Elena y Clara se hacen una foto en el ala derecha del cine. Detrás se distinguen un cartel, la recreativa y el despacho de Mateo. Él aparece al fondo, con unas palomitas entre las manos.\n\nDetrás puede leerse:\n«Elena me llamó para que saliera en la foto. Dije que terminaba una cosa y enseguida iba. Al final salí desde la puerta.\n\nPor mucho tiempo que pasara en ese despacho, pensaba en vosotras. Ojalá hubiera entendido antes que también tenía que salir de él.\n\nLo siento.\n—Mateo»",
+		"model_scene": PHOTO_02, "preview_scale": Vector3.ONE * 6.5, "preview_offset": Vector3(0, 0.18, 0),
+		"found": false, "viewed": false,
+	},
+	{
+		"id": "foto_sesion_familiar", "number": 13, "title": "Una sesión para nosotros", "display_type": "photo",
+		"location": "Balda del espacio de recuerdos.",
+		"description": "Los tres se hacen una foto en la primera sala que limpié. La pantalla y los grandes altavoces aparecen a sus espaldas. Cuesta reconocer este lugar tan lleno de vida.\n\nDetrás puede leerse:\n«Aquella noche cerramos la taquilla y elegisteis vosotras la película. No recuerdo cuál era.\n\nRecuerdo que Clara se sentó entre los dos. Que Elena me cogió la mano. Y que, por una vez, dejé todo lo demás para después.\n\nSi algún día olvido esta noche, guardadme la foto.\n\n—Mateo»",
+		"model_scene": PHOTO_03, "preview_scale": Vector3.ONE * 6.5, "preview_offset": Vector3(0, 0.18, 0),
 		"found": false, "viewed": false,
 	},
 ]

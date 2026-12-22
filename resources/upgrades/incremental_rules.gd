@@ -1,21 +1,21 @@
 extends RefCounted
 
-const TRASH_LAYOUT_REVISION := 2
+const TRASH_LAYOUT_REVISION := 3
 
-# All monetary amounts are integer cents. Lost-property rules are deliberately untouched.
+# All monetary amounts are integer cents.
 const COSTS := {
-	"quick_hands": [20,45,85,140,220], "reinforced_bag": [25,60,125,225,800],
-	"sealed_bags": [75,180,350,400,900], "sprint": [50,125,250,425,1000],
-	"multi_pickup": [95,220,425,1200], "manual_reach": [35,90,180,300],
-	"recycle_value": [300,800,1400,1800], "all_seeing_eye": [100,250,700],
-	"vacuum_reach": [225,450,850,3000], "vacuum_battery": [175,350,650,2200],
-	"vacuum_recharge": [150,300,550,2000],
+	"quick_hands": [20,45,85,140,200], "reinforced_bag": [25,60,125,260,450],
+	"sealed_bags": [0,125,275,500,800], "sprint": [50,110,220,400,650],
+	"multi_pickup": [95,220,400,700], "manual_reach": [35,90,165,275],
+	"recycle_value": [0,0,0,0], "all_seeing_eye": [0,250,500],
+	"vacuum_reach": [200,450,800,1300], "vacuum_battery": [175,400,700,1100],
+	"vacuum_recharge": [150,350,600,1000],
+	"broom_speed": [45,110], "broom_width": [50,125],
 }
 const OBJECTIVE_REWARDS := {
 	"room_01_clean":50, "room_02_clean":100, "room_03_clean":100,
 	"room_04_clean":150, "lobby_clean":100, "movies_reactivated":100,
-	"arcade_normal":50, "arcade_found":100,
-	"arcade_second_normal":75, "arcade_second":150, "documents_found":100,
+	"documents_found":100,
 	"collectibles_found":150,
 	"movie_watched_room_01":25, "movie_watched_room_02":25,
 	"movie_watched_room_03":25, "movie_watched_room_04":25,

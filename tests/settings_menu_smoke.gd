@@ -31,8 +31,23 @@ func _run() -> void:
 	menu._open_settings("audio")
 	var panel: Control = menu._settings
 	panel._select_section("controls")
-	_check(panel._controls_overlay.visible and not panel._frame.visible, "Controls PNG is not shown on its own screen")
-	_check(panel._controls_overlay.get_node("ControlsImage").texture.get_width() == 1920, "Controls PNG is missing")
+	settings.reset_section("controls")
+	_check(panel._views.controls.visible and panel._frame.visible and not panel._reset_button.disabled, "Control editor is unavailable")
+	var pickup_button: Button = panel._binding_buttons.collect_hand_secondary
+	pickup_button.grab_focus()
+	_send_key(KEY_ENTER)
+	_send_key(KEY_E)
+	_check(panel._listening == "collect_hand_secondary" and panel._footer_hint.text.contains("Interactuar"), "Conflict was not explained")
+	_send_key(KEY_ESCAPE)
+	_check(panel.is_open() and panel._section == "controls" and panel._listening.is_empty(), "Escape did not cancel capture")
+	_send_key(KEY_ENTER)
+	_send_key(KEY_F)
+	_check(pickup_button.text == "F", "The selected pickup key was not displayed")
+	var saved := ConfigFile.new()
+	_check(saved.load(PREFS) == OK and saved.get_value("controls", "collect_hand_secondary", 0) == KEY_F, "Binding was not immediately saved")
+	settings.controls.load_from(ConfigFile.new())
+	settings._load_preferences()
+	_check(settings.controls.label("collect_hand_secondary") == "F", "Binding was not applied on load")
 	panel._back_from_controls()
 	_check(panel.is_open() and panel._section == "audio", "Controls did not return to the previous settings section")
 	panel._widgets.effects.value = 0.5
@@ -86,9 +101,34 @@ func _run() -> void:
 	for frame in 4:
 		await process_frame
 	var main := current_scene
+	main.get_node("GameIntro").complete_immediately()
 	var manager := main.get_node("GameplayManager") as GameplayManager
 	var player := main.get_node("Player") as PlayerController
 	_check(not manager.loaded_save, "Confirmed new game loaded the old slot")
+	_check(not InputMap.has_action("debug_reset"), "The old R reset action is still registered")
+	for frame in 5: await physics_frame
+	var registry := manager.get_dense_registry()
+	_check(not registry.proxies.is_empty(), "No collectible trash available for the R regression")
+	if not registry.proxies.is_empty():
+		var item: Node = registry.proxies.values()[0]
+		var collected_id := String(item.get_world_item_id())
+		_check(manager.try_collect(item, true), "Could not collect trash before testing R")
+		manager.coins = 137
+		manager._save_progress()
+		manager._save_dirty = false
+		var saved_before := FileAccess.get_file_as_string(SAVE)
+		var remaining_before := manager.room_trash_remaining.duplicate()
+		var bag_before := manager.bag_volume
+		for i in 2:
+			_send_key(KEY_R)
+			await process_frame
+		_check(current_scene == main and is_instance_valid(manager), "R reloaded the gameplay scene")
+		if current_scene != main or not is_instance_valid(manager):
+			quit(1)
+			return
+		_check(manager.is_world_trash_collected(collected_id) and manager.room_trash_remaining == remaining_before
+			and manager.bag_volume == bag_before and manager.coins == 137, "R altered the current game progress")
+		_check(FileAccess.get_file_as_string(SAVE) == saved_before, "R rewrote the saved progress")
 	_check(is_equal_approx(player.camera.fov, 91.0) and is_equal_approx(player.mouse_sensitivity, 0.2), "Camera settings did not carry into the game")
 	_check(is_zero_approx(player._camera_bob_strength), "Camera motion cannot be disabled")
 	player.head.rotation.x = 0.0
@@ -114,6 +154,16 @@ func _run() -> void:
 	await process_frame
 	_check(not panel.is_open() and paused and pause.is_open(), "Escape should return from settings to the paused menu")
 	pause._open_settings("controls")
+	_check(panel._binding_buttons.collect_hand_secondary.text == "F", "A new game lost the user's controls")
+	panel._reset_button.pressed.emit()
+	_check(panel._reset_dialog.visible, "Controls reset did not ask for confirmation")
+	panel._reset_dialog.get_ok_button().pressed.emit()
+	await process_frame
+	_check(settings.controls.current.collect_hand_secondary == -MOUSE_BUTTON_RIGHT, "Reset did not restore the right mouse button")
+	_check(is_equal_approx(settings.get_value("effects"), 0.37), "Controls reset changed audio")
+	var reset_config := ConfigFile.new()
+	reset_config.load(PREFS)
+	_check(not reset_config.has_section_key("controls", "collect_hand_secondary"), "Reset left a saved override")
 	_send_key(KEY_ESCAPE)
 	await process_frame
 	_check(not panel.is_open() and paused, "Direct controls access did not return to pause")

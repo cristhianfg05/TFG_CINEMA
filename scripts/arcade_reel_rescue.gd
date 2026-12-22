@@ -3,6 +3,8 @@ extends CanvasLayer
 
 const HUD_FONT := preload("res://assets/fonts/PalaceHUD-Bold.ttf")
 const LOGICAL_SIZE := Vector2(320.0, 180.0)
+const REPAIR_Y := 143.0
+const REPAIR_RADIUS := 12.0
 const ERROR_STREAM := preload("res://assets/audio/sfx/arcade/arcade_error_03.wav")
 const REPAIR_STREAM := preload("res://assets/audio/sfx/arcade/arcade_repair_03.wav")
 const SELECT_STREAM := preload("res://assets/audio/sfx/arcade/arcade_menu_soft_pim_03.wav")
@@ -34,6 +36,7 @@ var _operator_lane := 1
 var _defects: Array[Dictionary] = []
 var _flash_time := 0.0
 var _feedback := ""
+var _victory_rewards: Array[String] = []
 var _feedback_time := 0.0
 var _defeat_selection := 0
 var _menu_selection := 0
@@ -290,17 +293,23 @@ func _spawn_defect() -> void:
 	_defects.append({"lane": lane, "y": 47.0, "kind": randi_range(0, 2), "bonus": _spawn_count % 5 == 0})
 
 
-func _try_repair() -> void:
+func _repair_target() -> int:
+	# Reels travel along the centre of their lane. Only the hub counts.
 	var best_index := -1
 	var best_distance := INF
 	for index in _defects.size():
 		var defect := _defects[index]
 		if int(defect.lane) != _operator_lane:
 			continue
-		var distance := absf(float(defect.y) - 143.0)
-		if distance <= 12.0 and distance < best_distance:
+		var distance := absf(float(defect.y) - REPAIR_Y)
+		if distance <= REPAIR_RADIUS and distance < best_distance:
 			best_index = index
 			best_distance = distance
+	return best_index
+
+
+func _try_repair() -> void:
+	var best_index := _repair_target()
 	if best_index >= 0:
 		var bonus := bool(_defects[best_index].get("bonus", false))
 		_defects.remove_at(best_index)
@@ -340,7 +349,11 @@ func _finish_defeat(message: String) -> void:
 
 func _finish_victory() -> void:
 	_mode = Mode.VICTORY
+	var previous_best: int = _manager.get_arcade_best_difficulty(GameplayManager.ARCADE_REEL_RESCUE) if _manager else -1
 	var improved: bool = _manager != null and _manager.record_arcade_victory(GameplayManager.ARCADE_REEL_RESCUE, _difficulty)
+	_victory_rewards.clear()
+	if improved:
+		_victory_rewards = _manager.get_arcade_victory_reward_lines(GameplayManager.ARCADE_REEL_RESCUE, previous_best, _difficulty)
 	_feedback = ("RETO DIFÍCIL SUPERADO" if _difficulty == 1 else "RETO NORMAL SUPERADO") if improved else "RETO YA SUPERADO"
 
 
@@ -543,6 +556,9 @@ class ArcadeReelScreen extends Control:
 				draw_rect(box, COLORS.wine)
 				draw_rect(box, COLORS.gold, false, 1.0)
 			_text(("> " if selected else "  ") + String(options[option_index]), Vector2(226, y), 9, COLORS.gold if selected else COLORS.cream)
+		if controller._menu_selection < 2:
+			var reward_hint := "PREMIO: +1 NIVEL ALEATORIO" if controller._menu_selection == 0 else "PREMIO: SACOS CERRADOS I"
+			_text(reward_hint, Vector2(160, 149), 8, COLORS.cyan)
 		draw_rect(Rect2(21, 157, 278, 1), COLORS.cyan)
 		_text("A/D ELEGIR   E/ESPACIO CONFIRMAR   ESC SALIR", Vector2(160, 169), 7, COLORS.cream)
 
@@ -552,13 +568,13 @@ class ArcadeReelScreen extends Control:
 		draw_rect(Rect2(21, 39, 278, 112), COLORS.black)
 		draw_rect(Rect2(23, 41, 274, 108), COLORS.cyan, false, 1.0)
 		_draw_reel(Vector2(63, 65), COLORS.cream)
-		draw_rect(Rect2(50, 81, 26, 48), COLORS.blue)
-		draw_rect(Rect2(48, 112, 30, 12), COLORS.gold, false, 2.0)
-		draw_rect(Rect2(52, 99, 22, 8), COLORS.red)
+		draw_rect(Rect2(49, 81, 28, 48), COLORS.blue)
+		_draw_target(Vector2(63, 115), true)
+		_draw_moving_reel(Vector2(63, 111), COLORS.red, false)
 		_text("A/D: CAMBIA DE CARRIL", Vector2(180, 57), 8, COLORS.cream)
-		_text("E/ESPACIO: REPARA EN ORO", Vector2(180, 75), 8, COLORS.gold)
-		_text("MANTEN S: RALENTIZA LA CINTA", Vector2(180, 93), 8, COLORS.cyan)
-		_text("NO PULSES ANTES: PIERDES VIDA", Vector2(180, 111), 8, COLORS.red)
+		_text("PULSA E O ESPACIO AL VER ¡YA!", Vector2(180, 75), 8, COLORS.gold)
+		_text("MANTÉN S PARA FRENAR LA CINTA", Vector2(180, 93), 8, COLORS.cyan)
+		_text("CENTRO FUERA DEL ARO  -1 VIDA", Vector2(180, 111), 8, COLORS.red)
 		_text("CIAN: +2 FOTOGRAMAS Y VIDA", Vector2(180, 129), 8, COLORS.cyan)
 		_text("SALVA LA CUOTA EN CUATRO ACTOS", Vector2(160, 146), 8, COLORS.cream)
 		_text("E/ESPACIO VOLVER     ESC SALIR", Vector2(160, 169), 8, COLORS.cream)
@@ -584,26 +600,120 @@ class ArcadeReelScreen extends Control:
 		_draw_reel(center + Vector2(17, -5), COLORS.gold)
 		draw_circle(center + Vector2(1, 15), 3, COLORS.red)
 
+	func _draw_backdrop() -> void:
+		# A stepped dusk sky and the Palace skyline between the strips of film.
+		for band in 16:
+			var sky := Color("151735").lerp(Color("823666"), float(band) / 15.0)
+			draw_rect(Rect2(10, 41 + band * 5, 300, 5), sky)
+		for star in 36:
+			var at := Vector2(14 + (star * 83) % 290, 45 + (star * 47) % 59)
+			var light := 0.55 + 0.35 * sin(controller._animation_time * 2.0 + star)
+			draw_rect(Rect2(at, Vector2.ONE), Color(COLORS.cream, light))
+			if star % 5 == 0:
+				draw_rect(Rect2(at - Vector2(1, 0), Vector2(3, 1)), Color(COLORS.cyan, light))
+				draw_rect(Rect2(at - Vector2(0, 1), Vector2(1, 3)), Color(COLORS.cyan, light))
+		for building in 30:
+			var x := 10 + building * 10
+			var y := 93 + (building * 17) % 25
+			draw_rect(Rect2(x, y, 10, 130 - y), COLORS.night)
+			if building % 3 == 1:
+				draw_rect(Rect2(x + 2, y - 4, 6, 4), COLORS.night)
+				draw_rect(Rect2(x + 4, y - 9, 2, 6), COLORS.night)
+				draw_rect(Rect2(x + 4, y - 9, 2, 1), COLORS.red)
+			for window in 8:
+				if (window * 7 + building) % 5 < 2:
+					draw_rect(Rect2(x + 2 + window % 2 * 4, y + 3 + window / 2 * 3, 2, 1), COLORS.blue if window % 3 else Color("bc6d81"))
+		for y in [130, 134, 140, 148, 159]:
+			draw_rect(Rect2(10, y, 300, 1), Color("55346c"))
+		for i in range(-6, 7):
+			draw_line(Vector2(160 + i * 15, 130), Vector2(160 + i * 25, 159), Color("55346c"), 1.0)
+
+	func _draw_moving_reel(center: Vector2, color: Color, bonus: bool) -> void:
+		# The bright hub sits at the exact position tested by _repair_target().
+		draw_circle(center, 9.0, COLORS.black)
+		draw_circle(center, 8.0, color)
+		draw_arc(center, 7.0, PI, TAU, 16, Color(1, 1, 1, 0.55), 1.0)
+		for hole in 4:
+			var angle := PI * 0.25 + hole * PI * 0.5
+			draw_circle(center + Vector2.from_angle(angle) * 5.0, 1.6, COLORS.night)
+		draw_circle(center, 3.0, COLORS.black)
+		draw_rect(Rect2(center - Vector2.ONE, Vector2(2, 2)), Color.WHITE)
+		if bonus:
+			draw_rect(Rect2(center - Vector2(2, 1), Vector2(4, 2)), Color.WHITE)
+			draw_rect(Rect2(center - Vector2(1, 2), Vector2(2, 4)), Color.WHITE)
+
+	func _draw_target(center: Vector2, ready: bool) -> void:
+		var flash := controller._flash_time > 0.0 and not ready
+		var success := controller._combo > 0
+		var accent: Color = COLORS.gold
+		if ready:
+			accent = Color("60ffbd")
+		elif flash:
+			accent = COLORS.cyan if success else Color("ff526c")
+		var pulse := 0.5 + 0.5 * sin(controller._animation_time * 6.0)
+		# All light and moving segments stay inside the fixed outer edge.
+		draw_circle(center, REPAIR_RADIUS, accent)
+		draw_circle(center, REPAIR_RADIUS - 1.0, COLORS.black.lerp(accent, 0.32 if ready or flash else 0.10))
+		for segment in 4:
+			var a := segment * PI * 0.5 + controller._animation_time * 1.7
+			draw_arc(center, REPAIR_RADIUS - 2.0, a, a + 0.83, 9, Color.WHITE if ready else accent, 1.5)
+		for side in [-1, 1]:
+			var x: float = center.x + side * (REPAIR_RADIUS + (2 if ready else 4 + roundi(pulse * 2)))
+			for step in 4:
+				draw_rect(Rect2(x + side * step - 1, center.y - step - 1, 2, step * 2 + 2), accent)
+		if ready:
+			var sign_pos := center + Vector2(39, 0)
+			draw_rect(Rect2(sign_pos - Vector2(10, 6), Vector2(20, 12)), COLORS.black)
+			draw_rect(Rect2(sign_pos - Vector2(9, 5), Vector2(18, 10)), accent)
+			_text("¡YA!", sign_pos + Vector2(0.5, 3), 7, COLORS.black)
+		elif flash:
+			if success:
+				draw_polyline(PackedVector2Array([center + Vector2(-5, 0), center + Vector2(-1, 4), center + Vector2(6, -4)]), Color.WHITE, 2.0)
+			else:
+				for side in [-1, 1]:
+					var tip := Vector2(4, side * 4)
+					draw_line(center - tip, center + tip, Color.WHITE, 2.0)
+		else:
+			draw_rect(Rect2(center - Vector2(3, 0.5), Vector2(6, 1)), accent)
+			draw_rect(Rect2(center - Vector2(0.5, 3), Vector2(1, 6)), accent)
+
 	func _draw_gameplay() -> void:
 		_frame()
+		_draw_backdrop()
 		draw_rect(Rect2(11, 11, 298, 29), COLORS.black)
 		draw_rect(Rect2(12, 12, 296, 28), COLORS.wine, false, 1.0)
-		_text("RESCATA EL CARRETE", Vector2(160, 21), 10, COLORS.gold)
+		for bulb in 9:
+			var lit := (bulb + int(controller._animation_time * 5)) % 3 == 0
+			for side in [-1, 1]:
+				draw_rect(Rect2(159 + side * (81 + bulb * 7), 16, 3, 3), COLORS.cream if lit else COLORS.wine)
+		_text("RESCATA EL CARRETE", Vector2(160, 23), 10, COLORS.wine)
+		_text("RESCATA EL CARRETE", Vector2(160, 22), 10, COLORS.gold)
 		_text("VIDAS", Vector2(20, 33), 7, COLORS.cream, false)
 		for life_index in controller._max_integrity():
-			draw_rect(Rect2(47 + life_index * 6, 28, 4, 6), COLORS.red if life_index < controller._integrity else COLORS.charcoal)
+			var heart_x := 44 + life_index * 8
+			var heart: Color = COLORS.red if life_index < controller._integrity else COLORS.charcoal
+			draw_rect(Rect2(heart_x + 1, 27, 2, 1), heart)
+			draw_rect(Rect2(heart_x + 4, 27, 2, 1), heart)
+			draw_rect(Rect2(heart_x, 28, 7, 2), heart)
+			for row in 3:
+				draw_rect(Rect2(heart_x + row + 1, 30 + row, 5 - row * 2, 1), heart)
 		_text("CARRETES %02d" % controller._repairs, Vector2(160, 34), 9, COLORS.cyan)
 		var time_left := ceili(maxf(0.0, controller._duration() - controller._elapsed))
 		_text("%02d:%02d" % [time_left / 60, time_left % 60], Vector2(266, 34), 9, COLORS.cream)
 		var progress := clampf(controller._elapsed / controller._duration(), 0.0, 1.0)
 		draw_rect(Rect2(12, 39, 296, 2), COLORS.charcoal)
 		draw_rect(Rect2(12, 39, 296.0 * progress, 2), COLORS.cyan)
+		var target := controller._repair_target() if controller._stage_banner_time <= 0.0 else -1
 		var lanes: Array[float] = [72.0, 160.0, 248.0]
 		for lane_index in 3:
 			var x: float = lanes[lane_index]
-			draw_rect(Rect2(x - 22, 44, 44, 110), COLORS.black)
+			var active := lane_index == controller._operator_lane
+			var trim: Color = COLORS.gold if active else COLORS.violet
+			draw_rect(Rect2(x - 22, 43, 44, 110), COLORS.black)
+			for side in [-1, 1]:
+				draw_rect(Rect2(x + side * 21, 44, 1, 88), trim)
 			draw_rect(Rect2(x - 19, 45, 38, 107), COLORS.blue)
-			draw_rect(Rect2(x - 14, 45, 28, 107), Color("1c2942"))
+			draw_rect(Rect2(x - 14, 45, 28, 107), Color("1c2942") if active else COLORS.night)
 			var scroll := int(controller._animation_time * (13.0 + controller._stage * 3.0)) % 12
 			for sprocket in 10:
 				var sy := 46 + sprocket * 12 + scroll
@@ -614,32 +724,20 @@ class ArcadeReelScreen extends Control:
 				var fy := 48.0 + frame_index * 20.0 + float(scroll)
 				if fy < 132.0:
 					draw_rect(Rect2(x - 12, fy, 24, 1), Color("355370"))
-			draw_rect(Rect2(x - 24, 132, 48, 21), Color("74502e"))
-			draw_rect(Rect2(x - 24, 132, 48, 21), COLORS.gold, false, 2.0)
-			draw_rect(Rect2(x - 20, 142, 40, 2), COLORS.cream)
+			var center := Vector2(x, REPAIR_Y)
+			draw_rect(Rect2(x - 25, REPAIR_Y - 15, 50, 30), COLORS.black)
+			draw_rect(Rect2(x - 24, REPAIR_Y - 14, 48, 28), trim if active else COLORS.blue)
+			draw_rect(Rect2(x - 23, REPAIR_Y - 13, 46, 26), COLORS.black)
+			if active:
+				_draw_target(center, target >= 0)
+			else:
+				for side in [-1, 1]:
+					draw_rect(Rect2(x + side * 16 - 4, REPAIR_Y - 1, 8, 2), COLORS.blue)
 		for defect in controller._defects:
-			var x: float = lanes[int(defect.lane)]
-			var y := float(defect.y)
+			var center := Vector2(lanes[int(defect.lane)], float(defect.y))
 			var bonus := bool(defect.get("bonus", false))
 			var color: Color = COLORS.cyan if bonus else (COLORS.red if int(defect.kind) == 0 else COLORS.violet)
-			draw_rect(Rect2(x - 13, y - 7, 26, 14), COLORS.black)
-			draw_rect(Rect2(x - 11, y - 5, 22, 10), color)
-			draw_rect(Rect2(x - 13, y - 7, 26, 14), COLORS.cream, false, 1.0)
-			if bonus:
-				_text("+", Vector2(x, y + 3), 8, COLORS.black)
-			else:
-				draw_line(Vector2(x - 8, y + 3), Vector2(x + 8, y - 3), COLORS.black, 2.0)
-		var operator_x: float = lanes[controller._operator_lane]
-		draw_rect(Rect2(operator_x - 17, 151, 34, 8), COLORS.wine)
-		draw_rect(Rect2(operator_x - 17, 151, 34, 8), COLORS.gold, false, 1.0)
-		draw_rect(Rect2(operator_x - 7, 144, 14, 10), COLORS.cream)
-		draw_rect(Rect2(operator_x - 4, 141, 8, 5), COLORS.gold)
-		draw_circle(Vector2(operator_x, 149), 2, COLORS.red)
-		if controller._flash_time > 0.0:
-			draw_circle(Vector2(operator_x, 143), 19, Color(1.0, 0.93, 0.62, controller._flash_time * 3.5))
-		if controller._feedback_time > 0.0:
-			draw_rect(Rect2(80, 112, 160, 15), COLORS.black)
-			_text(controller._feedback, Vector2(160, 123), 8, COLORS.gold)
+			_draw_moving_reel(center, color, bonus)
 		if controller._stage_banner_time > 0.0:
 			draw_rect(Rect2(91, 82, 138, 27), COLORS.black)
 			draw_rect(Rect2(91, 82, 138, 27), COLORS.cyan, false, 1.0)
@@ -649,7 +747,12 @@ class ArcadeReelScreen extends Control:
 		_text("FOCO", Vector2(17, 171), 7, COLORS.cyan, false)
 		draw_rect(Rect2(41, 165, 61, 6), COLORS.charcoal)
 		draw_rect(Rect2(42, 166, 59.0 * controller._focus / 100.0, 4), COLORS.cyan)
-		_text("S = CAMARA LENTA", Vector2(160, 171), 7, COLORS.cream)
+		if target >= 0:
+			_text("E / ESPACIO", Vector2(160, 171), 7, COLORS.cream)
+		elif controller._feedback_time > 0.0:
+			_text(controller._feedback, Vector2(160, 171), 7, COLORS.gold if controller._combo > 0 else COLORS.red)
+		else:
+			_text("S = CAMARA LENTA", Vector2(160, 171), 7, COLORS.cream)
 		_text("PTS %06d" % controller._score, Vector2(236, 171), 7, COLORS.gold, false)
 
 	func _draw_outcome(victory: bool) -> void:
@@ -661,9 +764,11 @@ class ArcadeReelScreen extends Control:
 		_text(title, Vector2(160, 76), 15, COLORS.gold if victory else COLORS.red)
 		_text("%d FOTOGRAMAS  -  %06d PUNTOS" % [controller._repairs, controller._score], Vector2(160, 92), 8, COLORS.cyan)
 		if victory:
-			_text(controller._feedback, Vector2(160, 116), 10, COLORS.cream)
-			_text("E/ESPACIO ELEGIR DIFICULTAD", Vector2(160, 145), 8, COLORS.gold)
-			_text("ESC SALIR", Vector2(160, 163), 8, COLORS.cream)
+			_text(controller._feedback, Vector2(160, 108), 10, COLORS.cream)
+			for index in controller._victory_rewards.size():
+				_text(controller._victory_rewards[index], Vector2(160, 125 + index * 12), 8, COLORS.gold)
+			_text("E/ESPACIO ELEGIR DIFICULTAD", Vector2(160, 152), 8, COLORS.gold)
+			_text("ESC SALIR", Vector2(160, 165), 8, COLORS.cream)
 		else:
 			var options := ["REINTENTAR", "SELECCIONAR DIFICULTAD", "SALIR"]
 			var option_box_width := 178.0

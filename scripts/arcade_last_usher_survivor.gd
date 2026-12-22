@@ -58,6 +58,7 @@ var _stage_time_left := 0.0
 var _banner_time := 0.0
 var _opening_wave_pending := false
 var _feedback := ""
+var _victory_rewards: Array[String] = []
 var _feedback_time := 0.0
 var _score := 0
 var _lives := 5
@@ -927,7 +928,11 @@ func _set_feedback(message: String, duration: float) -> void:
 
 func _finish_victory() -> void:
 	_mode = Mode.VICTORY
+	var previous_best: int = _manager.get_arcade_best_difficulty(GameplayManager.ARCADE_LAST_USHER) if _manager else -1
 	var improved: bool = _manager != null and _manager.record_arcade_victory(GameplayManager.ARCADE_LAST_USHER, _difficulty)
+	_victory_rewards.clear()
+	if improved:
+		_victory_rewards = _manager.get_arcade_victory_reward_lines(GameplayManager.ARCADE_LAST_USHER, previous_best, _difficulty)
 	_feedback = ("RETO DIFÍCIL SUPERADO" if _difficulty == 1 else "RETO NORMAL SUPERADO") if improved else "RETO YA SUPERADO"
 
 
@@ -1162,6 +1167,9 @@ class SurvivorScreen extends Control:
 				draw_rect(box, WINE)
 				draw_rect(box, GOLD, false, 1.0)
 			_text(("> " if selected else "  ") + options[index], Vector2(278, y), 2, GOLD if selected else CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+		if controller._menu_selection < 2:
+			var reward_hint := "PREMIO: +1 NIVEL ALEATORIO" if controller._menu_selection == 0 else "PREMIO: EL OJO QUE TODO LO VE I"
+			_text(reward_hint, Vector2(192, 179), 1, CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 		draw_rect(Rect2(27, 187, 330, 1), CYAN)
 		_text("A/D ELEGIR   E/ESPACIO CONFIRMAR   ESC SALIR", Vector2(192, 202), 1, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -1424,8 +1432,10 @@ class SurvivorScreen extends Control:
 		_text("¡CINE SALVADO!" if victory else "FIN DE LA FUNCIÓN", Vector2(192, 55), 3, GOLD if victory else RED, HORIZONTAL_ALIGNMENT_CENTER)
 		_text("PUNTOS %07d" % controller._score, Vector2(192, 84), 1, CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 		if victory:
-			_text(controller._feedback, Vector2(192, 119), 2, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-			_text("E/ESPACIO: OTRA DIFICULTAD", Vector2(192, 163), 1, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+			_text(controller._feedback, Vector2(192, 108), 2, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+			for index in controller._victory_rewards.size():
+				_text(controller._victory_rewards[index], Vector2(192, 132 + index * 12), 1, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+			_text("E/ESPACIO: OTRA DIFICULTAD", Vector2(192, 175), 1, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		else:
 			_text(controller._feedback, Vector2(192, 109), 1, RED, HORIZONTAL_ALIGNMENT_CENTER)
 			var options := ["REINTENTAR", "ELEGIR DIFICULTAD", "SALIR"]

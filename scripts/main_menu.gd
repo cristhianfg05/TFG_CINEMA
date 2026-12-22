@@ -6,6 +6,9 @@ const SettingsPanel := preload("res://scripts/settings_panel.gd")
 const Pointer := preload("res://scripts/pointer_theme.gd")
 const TITLE_HEADER := preload("res://assets/pipeline/ui/main_menu/la_ultima_sesion_header_v1.png")
 const PROJECTION_SHADER := preload("res://assets/pipeline/ui/main_menu/palace_projection.gdshader")
+const ROOM_STILL := preload("res://assets/pipeline/ui/main_menu/room_01_rear.png")
+const ROOM_PROJECTION_SHADER := preload("res://assets/pipeline/ui/main_menu/room_01_projection.gdshader")
+const PROJECTOR_BEAM_SHADER := preload("res://assets/pipeline/ui/main_menu/palace_projector_beam.gdshader")
 const GAME_SCENE_PATH := "res://scenes/main/main.tscn"
 
 @export var preview_image: Texture2D
@@ -24,6 +27,7 @@ var _opening_game := false
 var _settings_return_focus: Button
 var _projection: ShaderMaterial
 var _preview: TextureRect
+var _projector_beam: ShaderMaterial
 var _preview_corners: Control
 var _version: Label
 var _menu_scale := 1.0
@@ -48,6 +52,20 @@ func save_path() -> String:
 	return override if not override.is_empty() else SAVE_PATH
 
 
+func _has_completed_game() -> bool:
+	var settings := get_node("/root/UserSettings")
+	if settings.has_completed_game():
+		return true
+	# Migrate completed games saved before the permanent credits unlock existed.
+	if FileAccess.file_exists(save_path()):
+		var parser := JSON.new()
+		var valid := parser.parse(FileAccess.get_file_as_string(save_path())) == OK
+		if valid and parser.data is Dictionary and parser.data.get("ending_completed", false) == true:
+			settings.mark_game_completed()
+			return true
+	return false
+
+
 func _build_ui() -> void:
 	var background := ColorRect.new()
 	background.name = "PalaceProjection"
@@ -57,15 +75,26 @@ func _build_ui() -> void:
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background)
-	# Future HUD-free screenshots sit within four quiet projection corners.
+	# The captured rear view of Room 1 stays within the quiet projection corners.
 	_preview = TextureRect.new()
 	_preview.name = "ScreenshotArea"
-	_preview.texture = preview_image
+	_preview.texture = preview_image if preview_image != null else ROOM_STILL
+	var room_projection := ShaderMaterial.new()
+	room_projection.shader = ROOM_PROJECTION_SHADER
+	_preview.material = room_projection
 	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_preview.clip_contents = true
 	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_preview)
+	var beam := ColorRect.new()
+	beam.name = "ProjectorBeamOverStill"
+	_projector_beam = ShaderMaterial.new()
+	_projector_beam.shader = PROJECTOR_BEAM_SHADER
+	beam.material = _projector_beam
+	beam.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	beam.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(beam)
 	_preview_corners = Control.new()
 	_preview_corners.name = "ProjectionCorners"
 	_preview_corners.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -103,6 +132,8 @@ func _build_ui() -> void:
 	_settings_button = UI.button("Ajustes", _open_settings.bind("audio"))
 	_button_list.add_child(_settings_button)
 	_button_list.add_child(UI.button("Controles", _open_settings.bind("controls")))
+	if _has_completed_game():
+		_button_list.add_child(UI.button("Créditos", func(): get_tree().change_scene_to_file("res://scenes/ui/ending_credits.tscn")))
 	_button_list.add_child(UI.button("Salir del juego", func(): get_tree().quit()))
 	for button: Button in _button_list.get_children():
 		button.add_theme_color_override("font_color", Color("eed5a4"))
@@ -168,6 +199,8 @@ func _layout_menu() -> void:
 	_preview_corners.size = _preview.size
 	_preview_corners.queue_redraw()
 	_projection.set_shader_parameter("canvas_size", size)
+	_projector_beam.set_shader_parameter("canvas_size", size)
+	_projector_beam.set_shader_parameter("image_rect", Vector4(_preview.position.x / size.x, _preview.position.y / size.y, _preview.size.x / size.x, _preview.size.y / size.y))
 	_sync_projection.call_deferred()
 
 
@@ -221,6 +254,7 @@ func _sync_projection() -> void:
 	var source := Vector2(button_rect.end.x + 6.0 * _menu_scale, button_rect.get_center().y)
 	source = get_global_transform().affine_inverse() * source
 	_projection.set_shader_parameter("source_uv", source / size)
+	_projector_beam.set_shader_parameter("source_uv", source / size)
 
 
 func _draw_projection_corners() -> void:

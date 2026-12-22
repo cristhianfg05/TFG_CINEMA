@@ -86,6 +86,9 @@ func _run() -> void:
 	await create_timer(0.55).timeout
 	_expect(manager.is_room_activated(&"room_01") and box._lever_pivots[0].rotation_degrees.x < -79.0, "Room 1 lever did not latch up")
 	_expect(room1.is_activated() and room1.is_music_playing() and global.is_ducked(), "Room 1 activation did not start positional music and duck ambience")
+	_expect(room1.enabled_music.resource_path.ends_with("music_room1_02_loop.wav"), "Wrong Room 1 lever theme")
+	for speaker in room1._music_players + room1._side_music_players:
+		_expect(speaker.playing and speaker.bus == &"Music" and is_equal_approx(speaker.stream.get_length(), room1.enabled_music.get_length()), "Room 1 speaker did not switch to its own music")
 	_expect(not manager.can_activate_room(&"room_01"), "Activated lever remained reusable")
 	lever1.interact(player)
 	_expect(box._lever_pivots[0].rotation_degrees.x < -79.0, "Already activated lever moved again")
@@ -116,6 +119,10 @@ func _run() -> void:
 	_expect(restored.get_node("GameplayManager").is_room_activated(&"room_01") and restored.get_node("GameplayManager").is_room_activated(&"room_02"), "Activated rooms were not loaded")
 	_expect(restored.get_node("LeftWingBlockout/ManagerLeverBox")._lever_pivots[1].rotation_degrees.x < -79.0, "Saved lever did not restore up")
 	_expect(restored.get_node("CinemaRoomAudioSystem/Room02Audio").get_node("Music_01").playing, "Saved Room 2 music did not resume")
+	var screens: Dictionary = restored.get_node("CinemaScreenProjection")._screens
+	for room in screens:
+		var expected := 1.0 if room in [&"room_01", &"room_02"] else 0.0
+		_expect(screens[room].get_shader_parameter("power") == expected, "Wrong restored screen state in " + String(room))
 	restored.queue_free()
 	await process_frame
 	if FileAccess.file_exists(SAVE_PATH):

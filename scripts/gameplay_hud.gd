@@ -16,14 +16,12 @@ const VACUUM_MODEL := preload("res://assets/models/source/tools/aspiradora.glb")
 const GENERAL_ICON_DIR := "res://assets/models/source/general"
 const GENERAL_ICONS := {
 	"trash": preload("res://assets/models/source/general/bolsa_icono.png"),
-	"lost": preload("res://assets/models/source/general/objetosPerdidos_icono.png"),
 	"hand": preload("res://assets/models/source/general/mano_icono.png"),
 	"broom": preload("res://assets/pipeline/ui/icons/broom_inventory.png"),
 	"vacuum": preload("res://assets/models/source/general/aspiradora_icono.png"),
 }
 const FALLBACK_ICON_PATHS := {
 	"trash": "res://assets/ui/icons/upgrades/reinforced_bag.svg",
-	"lost": "res://assets/ui/icons/upgrades/manual_reach.svg",
 	"hand": "res://assets/ui/icons/upgrades/quick_hands.svg",
 	"vacuum": "res://assets/ui/icons/upgrades/vacuum.svg",
 	"broom": "res://assets/ui/icons/upgrades/broom.svg",
@@ -64,12 +62,14 @@ var _bag_label: Label
 var _trash_counter_icon: Control
 var _trash_icon_fill_mask: Control
 var _trash_capacity_label: Label
-var _lost_counter_icon: TextureRect
 var _coins_label: Label
 var _clean_label: Label
 var _clean_bar: ProgressBar
+var _music_panel: Panel
+var _music_time: Label
+var _music_ratio := 0.0
+var _music_fade: Tween
 var _room_title: Label
-var _lost_item_label: Label
 var _notice_label: Label
 var _tool_slots: Control
 var _vacuum_battery_gauge: Control
@@ -92,6 +92,7 @@ var _ability_stack: VBoxContainer
 var _ability_cards: Dictionary = {}
 var _ability_signature := ""
 var _journal_shortcut: Control
+@onready var _preferences := get_node("/root/UserSettings")
 var _manager: Node
 var _player: Node
 var _sprint_bar: ProgressBar
@@ -109,8 +110,6 @@ var _deposit_reward_popup: Control
 var _general_icon_cache: Dictionary = {}
 var _pending_trash_icon_pulses := 0
 var _trash_icon_pulse_running := false
-var _pending_lost_icon_pulses := 0
-var _lost_icon_pulse_running := false
 var _tool_slots_signature := ""
 var _crosshair_reject_tween: Tween
 var _hud_root_control: Control
@@ -144,7 +143,6 @@ func _ready() -> void:
 		_manager.coin_rewarded.connect(_queue_coin_reward)
 		_manager.trash_deposited.connect(_queue_deposit_reward)
 		_manager.trash_collected.connect(_queue_trash_icon_pulse)
-		_manager.lost_item_collected.connect(_queue_lost_icon_pulse)
 		_manager.pickup_rejected.connect(_play_pickup_rejected_feedback)
 		_manager.collectible_found.connect(_play_collectible_reward_sound)
 		_displayed_coins = _manager.coins
@@ -183,6 +181,7 @@ func _build_ui() -> void:
 	_tool_view_canvas.add_child(tool_view_root)
 
 	_build_room_progress(_hud_root_control)
+	_build_music_progress(_hud_root_control)
 	_build_bag_status(_hud_root_control)
 	_build_tool_status(_hud_root_control)
 	_build_vacuum_view(tool_view_root)
@@ -321,6 +320,59 @@ func _build_room_progress(root: Control) -> void:
 	progress_row.add_child(_clean_label)
 
 
+func _build_music_progress(root: Control) -> void:
+	_music_panel = Panel.new()
+	_music_panel.name = "MusicProgress"
+	root.add_child(_music_panel)
+	_music_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_music_panel.offset_left = -181
+	_music_panel.offset_right = 181
+	_music_panel.offset_top = 32
+	_music_panel.offset_bottom = 84
+	_music_panel.add_theme_stylebox_override("panel", _panel_style(DARK, Color("5b3933"), 13, 2))
+	_music_panel.draw.connect(_draw_music_progress)
+	_music_panel.hide()
+	_music_time = _make_label(23, CREAM, 2)
+	_music_time.position = Vector2(274, 0)
+	_music_time.size = Vector2(80, 52)
+	_music_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_music_time.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_music_panel.add_child(_music_time)
+
+
+func _draw_music_progress() -> void:
+	var start := Vector2(27, 26)
+	var end := Vector2(252, 26)
+	var cursor := start.lerp(end, _music_ratio)
+	var ink := GREEN if _music_ratio >= 1.0 else GOLD
+	_music_panel.draw_line(start, end, Color("564342"), 6.0, true)
+	_music_panel.draw_line(start, cursor, ink, 6.0, true)
+	# Draw the note directly so it also works with the limited Palace HUD font.
+	_music_panel.draw_circle(cursor, 18, WINE, true, -1.0, true)
+	_music_panel.draw_circle(cursor, 17, ink, false, 2.0, true)
+	_music_panel.draw_circle(cursor + Vector2(-3, 5), 4.5, CREAM, true, -1.0, true)
+	_music_panel.draw_polyline(PackedVector2Array([cursor + Vector2(0, 5),
+		cursor + Vector2(0, -9), cursor + Vector2(7, -6)]), CREAM, 3.0, true)
+
+
+func _on_listening_progress(elapsed: float, duration: float) -> void:
+	if _music_fade != null and _music_fade.is_running():
+		_music_fade.kill()
+	if duration <= 0.0:
+		_music_panel.hide()
+		return
+	_music_ratio = clampf(elapsed / duration, 0.0, 1.0)
+	var remaining := ceili(maxf(0.0, duration - elapsed))
+	_music_time.text = "%02d:%02d" % [remaining / 60, remaining % 60]
+	_music_panel.modulate.a = 1.0
+	_music_panel.show()
+	_music_panel.queue_redraw()
+	if _music_ratio >= 1.0:
+		_music_fade = create_tween()
+		_music_fade.tween_property(_music_panel, "modulate:a", 0.0, 0.35).set_delay(0.65)
+		_music_fade.tween_callback(_music_panel.hide)
+
+
 func _build_coin_counter(root: Control) -> void:
 	_coin_panel = PanelContainer.new()
 	_coin_panel.name = "CoinCounterCard"
@@ -389,7 +441,8 @@ func _rebuild_active_ability_cards(states: Array[Dictionary]) -> void:
 		key_panel.add_theme_stylebox_override("panel", _panel_style(Color("211b1e"), GOLD, 7, 2))
 		content.add_child(key_panel)
 		var key_label := _make_label(27, CREAM, 4)
-		key_label.text = String(state.key)
+		_preferences.bind_control_hint(key_label, state.action, "%s")
+		key_label.clip_text = true
 		key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		key_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		key_panel.add_child(key_label)
@@ -439,10 +492,19 @@ func _update_active_ability_hud() -> void:
 		var active := false
 		if ability_id == "sealed_bags":
 			status.text = "%d / %d" % [int(state.count), int(state.maximum)]
+			if bool(state.get("auto_seal", false)):
+				status.text += "\nAUTO"
 		else:
 			var cooldown := float(state.get("cooldown_remaining", 0.0))
 			active = float(state.get("active_remaining", 0.0)) > 0.0
-			status.text = _format_hud_cooldown(cooldown) if cooldown > 0.0 else "LISTO"
+			if bool(state.get("persistent", false)):
+				status.text = "100%"
+			elif active:
+				status.text = _format_hud_cooldown(float(state.active_remaining))
+			else:
+				status.text = _format_hud_cooldown(cooldown) if cooldown > 0.0 else "LISTO"
+			if int(state.get("max_charges", 1)) > 1:
+				status.text = "%d / %d\n%s" % [int(state.charges), int(state.max_charges), status.text]
 		card.add_theme_stylebox_override("panel", _panel_style(DARK, GOLD if active else Color("5b3933"), 11, 4 if active else 3))
 
 
@@ -479,7 +541,7 @@ func _build_journal_shortcut(root: Control) -> void:
 	tab_badge.add_theme_stylebox_override("panel", _panel_style(Color("211b1e"), GOLD, 6, 2))
 	content.add_child(tab_badge)
 	var tab_label := _make_label(17, CREAM, 3)
-	tab_label.text = "TAB"
+	_preferences.bind_control_hint(tab_label, "upgrade_menu", "%s")
 	tab_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tab_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tab_badge.add_child(tab_label)
@@ -490,19 +552,13 @@ func _build_bag_status(root: Control) -> void:
 	var counters := VBoxContainer.new()
 	counters.name = "InventoryCounters"
 	counters.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	# Keep the bottom edge in place while making both cards taller and more compact.
-	counters.position = Vector2(28, -246)
-	counters.size = Vector2(250, 188)
-	counters.add_theme_constant_override("separation", 8)
+	counters.position = Vector2(28, -148)
+	counters.size = Vector2(250, 90)
 	root.add_child(counters)
 	var trash_card := _make_trash_counter()
 	counters.add_child(trash_card)
 	_bag_label = trash_card.get_node("ContentMargins/CounterRow/Value") as Label
 	_trash_counter_icon = trash_card.get_node("ContentMargins/CounterRow/Icon") as Control
-	var lost_card := _make_inventory_counter("LostItemCounter", _get_general_icon("lost"))
-	counters.add_child(lost_card)
-	_lost_item_label = lost_card.get_node("ContentMargins/CounterRow/Value") as Label
-	_lost_counter_icon = lost_card.get_node("ContentMargins/CounterRow/Icon") as TextureRect
 
 
 func _make_trash_counter() -> PanelContainer:
@@ -551,35 +607,6 @@ func _make_trash_counter() -> PanelContainer:
 	_trash_counter_icon.add_child(_trash_capacity_label)
 
 	var value := _make_label(34, CREAM)
-	value.name = "Value"
-	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(value)
-	return card
-
-
-func _make_inventory_counter(counter_name: String, icon_texture: Texture2D) -> PanelContainer:
-	var card := PanelContainer.new()
-	card.name = counter_name
-	card.custom_minimum_size = Vector2(250, 90)
-	card.add_theme_stylebox_override("panel", _panel_style(DARK, Color("5b3933"), 11, 3))
-	var margin := MarginContainer.new()
-	margin.name = "ContentMargins"
-	_set_margins(margin, 11, 7)
-	card.add_child(margin)
-	var row := HBoxContainer.new()
-	row.name = "CounterRow"
-	row.add_theme_constant_override("separation", 12)
-	margin.add_child(row)
-	var icon := TextureRect.new()
-	icon.name = "Icon"
-	icon.custom_minimum_size = Vector2(58, 58)
-	icon.texture = icon_texture
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	row.add_child(icon)
-	var value := _make_label(30, CREAM)
 	value.name = "Value"
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -818,7 +845,7 @@ func _build_carried_sack_view(root: Control) -> void:
 	_carried_sack_view = TextureRect.new()
 	_carried_sack_view.name = "CarriedSackView"
 	_carried_sack_view.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_carried_sack_view.position = Vector2(28, -362)
+	_carried_sack_view.position = Vector2(28, -264)
 	_carried_sack_view.size = Vector2(128, 108)
 	_carried_sack_view.texture = _get_general_icon("trash")
 	_carried_sack_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -908,6 +935,9 @@ func _build_crosshair_and_messages(root: Control) -> void:
 
 
 func _set_prompt(prompt: String) -> void:
+	if not prompt.is_empty():
+		var interact: String = _preferences.controls.label("interact")
+		prompt = prompt.replace("[E]", "[%s]" % interact).replace("E —", interact + " —")
 	_prompt_label.text = prompt
 
 
@@ -957,12 +987,12 @@ func _update_state() -> void:
 		&"right_corridor": "PASILLO — ALA IZQUIERDA",
 		&"room_03": "SALA 3 — ACCIÓN",
 		&"room_04": "SALA 4 — MIEDO",
+		&"palace_exterior": "EXTERIOR — PALACE",
 	}.get(current_room_id, "CINEMA PALACE")
 	_clean_bar.value = clean_percent
+	_clean_bar.visible = current_room_id != &"palace_exterior"
+	_clean_label.visible = current_room_id != &"palace_exterior"
 	_clean_label.text = ("%.2f %%" % clean_percent).replace(".", ",")
-	var found_lost_items: int = int(_manager.get_found_lost_item_count()) if _manager.has_method("get_found_lost_item_count") else _manager.held_lost_items.size()
-	var total_lost_items: int = int(_manager.get_total_lost_item_count()) if _manager.has_method("get_total_lost_item_count") else 1
-	_lost_item_label.text = "%d / %d" % [found_lost_items, total_lost_items]
 	_carried_sack_view.visible = _manager.max_active_sacks > 0 and _manager.has_carried_sack()
 	_update_active_ability_hud()
 	_rebuild_tool_slots()
@@ -978,10 +1008,12 @@ func _collect_objective_states() -> Dictionary:
 		var key := String(objective.get("id", objective.get("title", "")))
 		states[key] = {"completed": bool(objective.get("completed", false)), "title": String(objective.get("title", "")), "description": String(objective.get("description", objective.get("progress", "")))}
 	states["documents_found"] = {"completed": _manager.get_found_document_count() >= 12, "title": "Descubre la verdad", "description": "Has encontrado todos los documentos."}
-	states["collectibles_found"] = {"completed": _manager.get_found_collectible_count() >= _manager.get_total_collectible_count(), "title": "¡Colecciónalos todos!", "description": "Has reunido todas las figuras."}
+	states["collectibles_found"] = {"completed": _manager.get_found_collectible_count() >= _manager.get_total_collectible_count(), "title": "¡Colecciónalos todos!", "description": "Has reunido todas las figuras y fotografías."}
 	for key in states:
 		var reward := int(_manager.Rules.OBJECTIVE_REWARDS.get(key,0))
 		if reward>0: states[key].description += "  +%s monedas" % _manager.format_money(reward)
+		elif _manager.ARCADE_REWARDS.has(key):
+			states[key].description += "\n" + str(_manager.get_arcade_reward_text(key))
 	return states
 
 
@@ -1076,7 +1108,7 @@ func _build_objective_toast(root: Control) -> void:
 	_objective_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text_column.add_child(_objective_description)
 	_objective_tab_hint = _make_label(16, GOLD)
-	_objective_tab_hint.text = "TAB  ·  VER OBJETIVOS"
+	_preferences.bind_control_hint(_objective_tab_hint, "upgrade_menu", "%s  ·  VER OBJETIVOS")
 	_objective_tab_hint.visible = false
 	text_column.add_child(_objective_tab_hint)
 	_objective_sound = AudioStreamPlayer.new()
@@ -1214,7 +1246,7 @@ func _rebuild_tool_slots() -> void:
 	if tools.size()>1:
 		var hint := _make_label(16,CREAM,3)
 		hint.name="ToolCycleHint"
-		hint.text="[Q] CAMBIAR"
+		_preferences.bind_control_hint(hint, "cycle_tool", "[%s] CAMBIAR")
 		hint.position=Vector2(160,205)
 		hint.size=Vector2(140,26)
 		hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
@@ -1385,27 +1417,6 @@ func _play_trash_icon_pulses() -> void:
 	_trash_icon_pulse_running = false
 
 
-func _queue_lost_icon_pulse() -> void:
-	_pending_lost_icon_pulses = mini(_pending_lost_icon_pulses + 1, 8)
-	if not _lost_icon_pulse_running:
-		_play_lost_icon_pulses()
-
-
-func _play_lost_icon_pulses() -> void:
-	_lost_icon_pulse_running = true
-	while _pending_lost_icon_pulses > 0:
-		_pending_lost_icon_pulses -= 1
-		_lost_counter_icon.pivot_offset = _lost_counter_icon.size * 0.5
-		_lost_counter_icon.scale = Vector2.ONE
-		var tween := create_tween()
-		tween.tween_property(_lost_counter_icon, "scale", Vector2(1.065, 0.88), 0.07).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		tween.tween_property(_lost_counter_icon, "scale", Vector2(0.985, 1.06), 0.10).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		tween.tween_property(_lost_counter_icon, "scale", Vector2.ONE, 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		await tween.finished
-	_lost_counter_icon.scale = Vector2.ONE
-	_lost_icon_pulse_running = false
-
-
 func _show_notification(message: String) -> void:
 	_notice_generation += 1
 	var generation := _notice_generation
@@ -1450,7 +1461,6 @@ func _get_general_icon(kind: String) -> Texture2D:
 		return direct_icon
 	var keywords: Dictionary = {
 		"trash": ["bolsa", "basura", "trash"],
-		"lost": ["perdid", "lost", "objeto"],
 		"hand": ["mano", "hand"],
 		"vacuum": ["aspir", "vacuum"],
 	}

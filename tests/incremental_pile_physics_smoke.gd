@@ -87,6 +87,19 @@ func _run() -> void:
 	registry.pull(top,pull_start+Vector3(-1,.3,0),1.0/60.0)
 	for frame in 12: await physics_frame
 	check(Vector3(registry.entries[top].pos).x<pull_start.x-.05,"Vacuum could not pull large trash")
+	# Both broom branches complete: the two outer pieces must converge on
+	# the same forward path instead of scattering sideways.
+	var center := Vector3(-3.0, -float(info.bottom) + .015, 3.0)
+	var left: int = registry.add_entry(definition, &"room_01", "probe:gather_left", center - Vector3.RIGHT * .65, Vector3.ZERO)
+	var right: int = registry.add_entry(definition, &"room_01", "probe:gather_right", center + Vector3.RIGHT * .65, Vector3.ZERO)
+	player.global_position = center + Vector3.BACK
+	for frame in 5: await physics_frame
+	registry.sweep(center, Vector3.FORWARD, 1.90, player, true)
+	check(registry.wake_queue.has(left) and registry.wake_queue.has(right), "Maximum broom did not reach both sides")
+	if registry.wake_queue.has(left) and registry.wake_queue.has(right):
+		check(Vector3(registry.wake_queue[left]).x > 0.0 and Vector3(registry.wake_queue[right]).x < 0.0, "Maximum broom did not gather pieces toward the center")
+	for frame in 24: await physics_frame
+	check(absf(Vector3(registry.entries[left].pos).x - center.x) < .65 and absf(Vector3(registry.entries[right].pos).x - center.x) < .65, "Gathering did not physically concentrate the pieces")
 	check(registry.bodies.size()<=48 and registry.proxies.size()<=256,"Physics pool exceeded its cap")
 	print("PILE_PHYSICS_METRICS ",JSON.stringify({"height":height,"fall":before.y-after.y,"sweep":swept.x-start.x,"bodies":registry.bodies.size()}))
 	world.queue_free()

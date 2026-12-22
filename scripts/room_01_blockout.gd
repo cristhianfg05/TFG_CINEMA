@@ -26,6 +26,7 @@ const SEAT_STANDARD_SCENE := preload("res://assets/models/source/general/ButacaE
 const SEAT_FOLDED_SCENE := preload("res://assets/models/source/general/ButacaPlegada.glb")
 const SEAT_BROKEN_SCENE := preload("res://assets/models/source/general/ButacaRota.glb")
 const SEAT_INTERACTABLE_SCRIPT := preload("res://scripts/cinema_seat_interactable.gd")
+const SeatCollision := preload("res://scripts/cinema_seat_collision.gd")
 # Deterministic 60% standard / 20% folded / 20% broken distribution.
 # The five-seat cycle shifts across rows to avoid conspicuous blocks.
 const SEAT_VARIANT_PATTERN: Array[PackedScene] = [
@@ -42,7 +43,10 @@ const WALL_LIGHT_SCENE := preload("res://assets/models/source/room_1/LucesParede
 const WALL_GRILLE_SCENE := preload("res://assets/models/source/room_1/RejillaParedes.glb")
 const EXIT_LIGHT_SCENE := preload("res://assets/models/source/room_1/luzPuertaSuperiorSalida.glb")
 const EXIT_DOOR_SCENE := preload("res://scenes/gameplay/exit_door.tscn")
+const BROOM_SCENE := preload("res://assets/pipeline/props/cinema_broom.glb")
+const ToolDisplayScript := preload("res://scripts/tool_display.gd")
 const CeilingPlafonGrid := preload("res://scripts/cinema_ceiling_plafon_grid.gd")
+const InteriorFloor := preload("res://scripts/cinema_interior_floor.gd")
 
 const MATERIALS := {
 	"carpet": preload("res://resources/materials/cinema_carpet.tres"),
@@ -54,7 +58,6 @@ const MATERIALS := {
 	"step_light": preload("res://resources/materials/cinema_step_light.tres"),
 }
 
-var _seat_collision_shapes: Dictionary = {}
 var _seat_cushion_shape: BoxShape3D
 var _seat_visual_index := 0
 
@@ -65,10 +68,13 @@ func _ready() -> void:
 	_build_screen_and_exit()
 	_build_raked_seating()
 	_build_room_one_props()
+	# GameplayManager loads the owned tools later in the scene's ready order.
+	_add_starting_broom.call_deferred()
 
 
 func _build_shell() -> void:
-	_add_box("CarpetFloor", Vector3(0, -0.12, 0), Vector3(ROOM_WIDTH, 0.24, ROOM_LENGTH), "carpet")
+	var floor_body := _add_box("CarpetFloor", Vector3(0, -0.12, 0), Vector3(ROOM_WIDTH, 0.24, ROOM_LENGTH), "carpet")
+	InteriorFloor.seal(floor_body, ROOM_HEIGHT)
 	_add_box("Ceiling", Vector3(0, ROOM_HEIGHT + 0.12, 0), Vector3(ROOM_WIDTH, 0.24, ROOM_LENGTH), "charcoal")
 	# Use wall-sized modules so the vertical panel texture keeps the same scale
 	# and orientation as it has on the lateral walls.
@@ -326,9 +332,7 @@ func _add_seat(seat_name: String, seat_position: Vector3) -> void:
 	root.set_meta("seat_variant", variant_name)
 	if variant_name != "ButacaPlegada":
 		_add_seat_interaction(root)
-	if not _add_seat_convex_collision(visual, root):
-		# Safety fallback matching the current 1.55 visual scale.
-		_add_collision("FallbackCollision", Vector3(0, 0.64, 0.0), Vector3(1.10, 1.28, 0.98), root)
+	SeatCollision.add_to_seat(root, visual)
 	if variant_name != "ButacaPlegada":
 		_add_seat_cushion_collision(root)
 
@@ -359,36 +363,9 @@ func _add_seat_interaction(seat: StaticBody3D) -> void:
 	interaction.add_child(collision)
 
 
-func _add_seat_convex_collision(node: Node, body: StaticBody3D) -> bool:
-	if node is MeshInstance3D:
-		var mesh_instance := node as MeshInstance3D
-		if mesh_instance.mesh != null:
-			var mesh_key := mesh_instance.mesh.get_instance_id()
-			var shape := _seat_collision_shapes.get(mesh_key) as Shape3D
-			if shape == null:
-				# A simplified convex hull retains the outer mesh silhouette while
-				# removing open triangles and cavities that can trap the player capsule.
-				shape = mesh_instance.mesh.create_convex_shape(true, true)
-				if shape != null:
-					_seat_collision_shapes[mesh_key] = shape
-			if shape != null:
-				var collision := CollisionShape3D.new()
-				collision.name = "ConvexSeatCollision"
-				collision.shape = shape
-				collision.transform = body.global_transform.affine_inverse() * mesh_instance.global_transform
-				body.add_child(collision)
-				return true
-	for child in node.get_children():
-		if _add_seat_convex_collision(child, body):
-			return true
-	return false
-
-
 func _add_seat_cushion_collision(body: StaticBody3D) -> void:
-	# The convex outer hull is intentionally smooth for the player, but its top
-	# slopes from the backrest and would shed props. Keep this shared horizontal
-	# pad on the normal world layer so lightweight props see the real seat while
-	# ignoring the character-only hull.
+	# Keep this shared horizontal pad on the normal world layer so lightweight
+	# props rest on the real cushion while ignoring the character-only hulls.
 	if _seat_cushion_shape == null:
 		_seat_cushion_shape = BoxShape3D.new()
 		_seat_cushion_shape.size = Vector3(0.96, 0.16, 0.62)
@@ -424,6 +401,20 @@ func _build_room_one_props() -> void:
 	_add_prop("CinemaSpeakerLeft", CINEMA_SPEAKER_SCENE, Vector3(-8.25, 0.08, -13.35), Vector3(5.4, 5.4, 5.4), Vector3(3.06, 5.4, 2.7), deg_to_rad(35.0))
 	_add_prop("CinemaSpeakerRight", CINEMA_SPEAKER_SCENE, Vector3(8.25, 0.08, -13.35), Vector3(5.4, 5.4, 5.4), Vector3(3.06, 5.4, 2.7), deg_to_rad(-35.0))
 	_add_prop("ExitLight", EXIT_LIGHT_SCENE, Vector3(9, 3.48, REAR_Z - 0.24), Vector3(0.9, 0.9, 0.9))
+
+
+func _add_starting_broom() -> void:
+	var broom := ToolDisplayScript.new() as ToolDisplay
+	broom.name = "StartingBroom"
+	broom.tool_id = &"broom"
+	broom.model_scene = BROOM_SCENE
+	broom.pick_up_directly = true
+	# Opposite the rear-right exit, at the end of the left aisle beside the
+	# front speaker. The shaft leans onto the wall without blocking the aisle.
+	broom.position = Vector3(-10.56, 0.025, -11.10)
+	broom.visual_rotation_degrees = Vector3(-17, 90, 0)
+	broom.interaction_size = Vector3(0.88, 1.48, 0.66)
+	add_child(broom)
 
 
 func _add_wall_glow(light_name: String, at_position: Vector3) -> void:

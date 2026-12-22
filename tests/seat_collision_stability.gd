@@ -47,13 +47,13 @@ func _run() -> void:
 				convex_count += 1
 				unique_shapes[shape.get_instance_id()] = shape
 				_expect(shape.points.size() >= 4 and shape.points.size() <= 128, "A simplified seat hull has an unreasonable point count")
-		_expect(convex_count == 1, "A seat does not use exactly one stable convex hull")
-		_expect(collisions.size() == (1 if variant_name == "ButacaPlegada" else 2), "Seat cushion collision does not match its visual variant")
+		_expect(convex_count == 2, "A seat does not share the stable base and backrest hulls")
+		_expect(collisions.size() == (2 if variant_name == "ButacaPlegada" else 3), "Seat cushion collision does not match its visual variant")
 		if variant_name != "ButacaPlegada":
 			var cushion := seat.get_node_or_null("SeatCushionSurface") as StaticBody3D
 			_expect(cushion != null and cushion.collision_layer == 1, "A seat cushion is not available to world props")
 	_expect(variant_counts == EXPECTED_VARIANTS, "Seat variant distribution does not match the standard-majority mix: %s" % variant_counts)
-	_expect(unique_shapes.size() == 3, "The 120 seats do not share one hull per visual variant")
+	_expect(unique_shapes.size() == 6, "The 120 seats do not share the two hulls per visual variant")
 
 	var player = get_first_node_in_group("player") as CharacterBody3D
 	_expect(player != null, "Player is missing from the collision stability test")

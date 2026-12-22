@@ -28,6 +28,7 @@ const SEAT_STANDARD_SCENE := preload("res://assets/models/source/general/ButacaE
 const SEAT_FOLDED_SCENE := preload("res://assets/models/source/general/ButacaPlegada.glb")
 const SEAT_BROKEN_SCENE := preload("res://assets/models/source/general/ButacaRota.glb")
 const SEAT_INTERACTABLE_SCRIPT := preload("res://scripts/cinema_seat_interactable.gd")
+const SeatCollision := preload("res://scripts/cinema_seat_collision.gd")
 const PosterMaterialScript := preload("res://scripts/cinema_poster_material.gd")
 # Match the standard-majority seat mix used in all cinema rooms.
 const SEAT_VARIANT_PATTERN: Array[PackedScene] = [
@@ -42,7 +43,10 @@ const WALL_GRILLE_SCENE := preload("res://assets/models/source/room_1/RejillaPar
 const HANGING_HEART_SCENE := preload("res://assets/models/source/room_2/CorazonColgado.glb")
 const PETALS_SCENE := preload("res://assets/models/source/room_2/Petalos.glb")
 const BOW_SCENE := preload("res://assets/models/source/room_2/Lazo.glb")
+const HEART_LAMP := preload("res://assets/models/source/room_2/LuzCorazon.glb")
+const AuditoriumTrim := preload("res://scripts/cinema_auditorium_trim.gd")
 const CeilingPlafonGrid := preload("res://scripts/cinema_ceiling_plafon_grid.gd")
+const InteriorFloor := preload("res://scripts/cinema_interior_floor.gd")
 
 const CARPET := preload("res://assets/pipeline/materials/room_02_romance_carpet.tres")
 const CHARCOAL := preload("res://resources/materials/cinema_charcoal.tres")
@@ -76,7 +80,6 @@ const ROW_ZS := [50.0, 48.0, 46.0, 44.0, 42.0, 40.0, 38.0, 36.0, 34.0]
 const AISLE_CENTERS := [-12.90, -4.40, 4.40, 12.90]
 const AISLE_WIDTHS := [1.42, 1.78, 1.78, 1.42]
 
-var _seat_collision_shapes: Dictionary = {}
 var _seat_cushion_shape: BoxShape3D
 var _seat_visual_index := 0
 var _hanging_hearts: Array[Node3D] = []
@@ -104,7 +107,8 @@ func _process(delta: float) -> void:
 
 
 func _build_shell() -> void:
-	_add_box("Room02CarpetFloor", Vector3(ROOM_CENTER_X, -0.12, (ENTRY_Z + ROOM_REAR_Z) * 0.5), Vector3(ROOM_WIDTH, 0.24, ROOM_LENGTH), CARPET)
+	var floor_body := _add_box("Room02CarpetFloor", Vector3(ROOM_CENTER_X, -0.12, (ENTRY_Z + ROOM_REAR_Z) * 0.5), Vector3(ROOM_WIDTH, 0.24, ROOM_LENGTH), CARPET)
+	InteriorFloor.seal(floor_body, ROOM_HEIGHT)
 	_add_box("Room02Ceiling", Vector3(ROOM_CENTER_X, ROOM_HEIGHT + 0.12, (ENTRY_Z + ROOM_REAR_Z) * 0.5), Vector3(ROOM_WIDTH, 0.24, ROOM_LENGTH), CHARCOAL)
 	var left_x := ROOM_CENTER_X - ROOM_WIDTH * 0.5
 	var right_x := ROOM_CENTER_X + ROOM_WIDTH * 0.5
@@ -284,7 +288,35 @@ func _build_romantic_decorations() -> void:
 			_hanging_hearts.append(heart)
 			_heart_base_x.append(heart.rotation.x)
 			heart_index += 1
-	# No illuminated hearts on the floor: only the hanging decoration remains.
+	AuditoriumTrim.backlight(_hanging_hearts, Color("ff7897"), 0.17)
+	_build_festoon_lights()
+
+
+func _build_festoon_lights() -> void:
+	var trim := AuditoriumTrim.new()
+	trim.suspend(_hanging_hearts, 1.24)
+	# Hang from the pillars, in between the rows of ceiling fixtures.
+	var bay := ROOM_LENGTH / SIDE_BAY_COUNT
+	var half_span := ROOM_WIDTH * 0.5 - 0.22
+	for side in [-1.0, 1.0]:
+		var x := ROOM_CENTER_X + float(side) * half_span
+		for i in SIDE_BAY_COUNT:
+			var start := Vector3(x, 6.35, ENTRY_Z + i * bay)
+			trim.festoon(start, start + Vector3.BACK * bay, 0.89)
+		_add_decoration("ScreenRibbon_%s" % side, BOW_SCENE, Vector3(ROOM_CENTER_X + side * 8.05, 4.65, 56.26), Vector3.ONE * 2.45, PI)
+	for z in [ENTRY_Z + 0.35, ENTRY_Z + bay, ENTRY_Z + 3 * bay, ENTRY_Z + 5 * bay]:
+		for span in 3:
+			var start := Vector3(ROOM_CENTER_X + (span - 1.5) * half_span / 1.5, 6.75, z)
+			trim.festoon(start, start + Vector3.RIGHT * half_span / 1.5, 1.03 if span == 1 else 0.75)
+	var hearts: Array[Node3D] = []
+	for i in 5:
+		var at := Vector3(13.37 + i * 4.74, 3.27, ENTRY_Z + 0.41)
+		if i % 2 == 0:
+			hearts.append(_add_decoration("RearHeart_%02d" % i, HEART_LAMP, at, Vector3.ONE * 2.5, 0.0))
+		else:
+			_add_decoration("RearRibbon_%02d" % i, BOW_SCENE, at, Vector3.ONE * 2.5, 0.0)
+	AuditoriumTrim.backlight(hearts, Color("ff8293"), 0.34)
+	trim.attach(self, "RoseFestoonLights")
 
 
 func _scatter_floor_petals(rng: RandomNumberGenerator, count: int, min_x: float, max_x: float, min_z: float, max_z: float, next_index: int) -> int:
@@ -472,8 +504,7 @@ func _add_seat(seat_name: String, at: Vector3) -> void:
 	root.set_meta("seat_variant", variant_name)
 	if variant_name != "ButacaPlegada":
 		_add_seat_interaction(root)
-	if not _add_seat_convex_collision(visual, root):
-		_add_collision("FallbackCollision", Vector3(0.0, 0.64, 0.0), Vector3(1.10, 1.28, 0.98), root)
+	SeatCollision.add_to_seat(root, visual)
 	if variant_name != "ButacaPlegada":
 		_add_seat_cushion_collision(root)
 
@@ -503,29 +534,6 @@ func _add_seat_interaction(seat: StaticBody3D) -> void:
 	shape.size = Vector3(0.94, 1.10, 0.64)
 	collision.shape = shape
 	interaction.add_child(collision)
-
-
-func _add_seat_convex_collision(node: Node, body: StaticBody3D) -> bool:
-	if node is MeshInstance3D:
-		var mesh_instance := node as MeshInstance3D
-		if mesh_instance.mesh != null:
-			var mesh_key := mesh_instance.mesh.get_instance_id()
-			var shape := _seat_collision_shapes.get(mesh_key) as Shape3D
-			if shape == null:
-				shape = mesh_instance.mesh.create_convex_shape(true, true)
-				if shape != null:
-					_seat_collision_shapes[mesh_key] = shape
-			if shape != null:
-				var collision := CollisionShape3D.new()
-				collision.name = "ConvexSeatCollision"
-				collision.shape = shape
-				collision.transform = body.global_transform.affine_inverse() * mesh_instance.global_transform
-				body.add_child(collision)
-				return true
-	for child in node.get_children():
-		if _add_seat_convex_collision(child, body):
-			return true
-	return false
 
 
 func _add_seat_cushion_collision(body: StaticBody3D) -> void:
@@ -596,9 +604,9 @@ func _add_wall_glow(node_name: String, at: Vector3) -> void:
 	var light := OmniLight3D.new()
 	light.name = node_name
 	light.position = at
-	light.light_color = Color("ffd08a")
-	light.light_energy = 0.08
-	light.omni_range = 3.0
+	light.light_color = Color("ff6c90")
+	light.light_energy = 0.42
+	light.omni_range = 3.65
 	light.omni_attenuation = 1.35
 	light.shadow_enabled = false
 	add_child(light)

@@ -41,8 +41,7 @@ func _run() -> void:
 	_check(not menu._buy_button.disabled, "Available next level cannot be purchased")
 	menu._purchase_selected()
 	_check(manager.get_upgrade_level(&"quick_hands") == 1 and manager.coins == balance - int(branch.costs[0]), "Purchase changed the cost or skipped a level")
-	menu._select_level(&"quick_hands", 1)
-	_check(menu._buy_button.disabled and menu._buy_button.text == "ADQUIRIDA", "Owned level is not clearly marked")
+	_check(menu._selected_level == 1 and menu._buy_button.disabled and menu._buy_button.text == "ADQUIRIDA", "Purchased level did not stay selected")
 	menu._select_branch(&"quick_hands")
 	_check(menu._selected_level == 2, "Selecting a branch did not select its next level")
 	manager.coins = 0
@@ -63,6 +62,9 @@ func _run() -> void:
 	menu._select_level(&"broom_speed", 1)
 	menu._purchase_selected()
 	menu._purchase_selected()
+	_check(manager.get_upgrade_level(&"broom_speed") == 1, "Repeated purchase advanced the selected level")
+	menu._select_level(&"broom_speed", 2)
+	menu._purchase_selected()
 	_check(manager.get_upgrade_level(&"broom_speed") == 2 and menu._buy_button.disabled and menu._detail_status.text == "RAMA COMPLETADA", "Completed broom branch remains purchasable")
 	menu._select_category(&"collection")
 	_check(menu._tree.get_instance_id() == tree_id, "Switching categories rebuilt cached rows")
@@ -74,7 +76,7 @@ func _run() -> void:
 		menu._select_primary_section(section)
 		await _capture(String(section))
 		_check(menu._frame.get_global_rect().end.y < menu._menu_shell.get_node("TabHint").get_global_rect().position.y, "Footer overlaps " + String(section))
-	_check(menu._collectibles_view.get_card_count() == 10, "Collectible count changed")
+	_check(menu._collectibles_view.get_card_count() == manager.get_total_collectible_count(), "Archive omits collectible cards")
 	_check(not menu._recordings_view.get_node("RecordingsHeader").text.contains("/"), "Hidden recording total was exposed")
 	for resolution in [Vector2i(960, 540), Vector2i(1280, 960)]:
 		root.content_scale_size = resolution
@@ -84,7 +86,7 @@ func _run() -> void:
 		var footer: Control = menu._menu_shell.get_node("TabHint")
 		_check(Rect2(Vector2.ZERO, Vector2(resolution)).encloses(footer.get_global_rect()), "Footer is outside viewport after resize")
 		var hud := get_first_node_in_group("gameplay_hud")
-		_check(not hud._coin_panel.get_global_rect().intersects(menu._section_bar.get_global_rect()), "Raised balance obscures archive tabs after resize")
+		_check(not hud._coin_canvas.visible and not hud.is_gameplay_hud_visible(), "Gameplay HUD was shown over the resized archive")
 		menu._select_primary_section(&"collectibles")
 		await _capture("collectibles_%dx%d" % [resolution.x, resolution.y])
 	var escape := InputEventAction.new()

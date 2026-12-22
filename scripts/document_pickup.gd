@@ -1,6 +1,8 @@
 class_name DocumentPickup
 extends Area3D
 
+const SheetPrint := preload("res://scripts/document_sheet_print.gd")
+
 @export var document_id := ""
 
 @onready var paper: Node3D = $Paper
@@ -39,6 +41,7 @@ func _ready() -> void:
 		_collected = true
 		queue_free()
 		return
+	SheetPrint.apply_to(_visual_meshes, document_id)
 	if not manager.has_meta("document_focus_warmup"):
 		manager.set_meta("document_focus_warmup", true)
 		call_deferred("_prewarm_focus")

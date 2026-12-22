@@ -1,0 +1,11 @@
+{
+  "source": "audio_source\\raw\\music\\final_piano\\ending_piano_candidate_02.wav",
+  "output": "assets\\audio\\music\\ending_piano_02.wav",
+  "model": "Stable Audio 3 Small-Music / same-s, local TFLite CPU",
+  "seed": 111102,
+  "approved": "2026-11-11",
+  "crossfade_seconds": 2.0,
+  "duration": 37.21013605442177,
+  "peak": 13450,
+  "seam_delta": 63
+}

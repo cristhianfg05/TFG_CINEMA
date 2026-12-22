@@ -11,8 +11,6 @@ Implementación: 2026-09-14.
 - `manager_office`: despacho del manager. Registra 18 objetos fijos, 20 unidades y 20 monedas base.
 - `room_02`: solo existe su acceso cerrado; la Sala 2 no está construida.
 
-No se añadió ninguna papelera. `ManagerLostFoundBox` reutiliza `lost_found_box.tscn`, solo entrega objetos perdidos y no puede vaciar la bolsa.
-
 ## Recursos reutilizados
 
 - Arquitectura: materiales compartidos `cinema_charcoal.tres`, `cinema_cream.tres`, `cinema_panel_wine.tres`, `cinema_stage.tres` y `cinema_step_light.tres`.
@@ -95,7 +93,6 @@ La propiedad, herramienta equipada, pestañas y exposiciones de mesa se reconstr
 
 ## Atajos provisionales de depuración
 
-- `R`: reinicia también la basura fija del pasillo y del despacho.
 - `Ctrl + Shift + F8`: concede 999.999 monedas, compra todas las herramientas, maximiza las mejoras, revela el contenido disponible, completa los objetivos actuales y retira toda la basura cargada de las tres zonas.
 
-El segundo atajo es deliberadamente temporal y está centralizado en `GameplayManager` para retirarlo sin dejar listeners o managers adicionales.
+En la PEC 4 se retira el reinicio con `R` para evitar pérdida accidental del progreso. Empezar de nuevo requiere utilizar Nueva partida en el menú principal y confirmar la sustitución del guardado. El atajo de depuración restante es deliberadamente temporal y está centralizado en `GameplayManager`.

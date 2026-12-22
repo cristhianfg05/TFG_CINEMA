@@ -40,9 +40,7 @@ func _run() -> void:
 	_expect(upgrade_menu != null, "UpgradeMenu is missing")
 	_expect(tool_shop != null, "ToolShopPanel is missing")
 	_expect(get_nodes_in_group("manager_npc").is_empty(), "Manager must not be in room one")
-	_expect(get_nodes_in_group("lost_found").size() == 1, "Manager office must contain its lost-items box")
 	_expect(_room_one_trash().size() == 400, "Room one must contain its definitive 400 trash items")
-	_expect(get_nodes_in_group("lost_item").size() == 1, "The first lost item is missing")
 	_expect(exit_door != null and not exit_door.is_open, "Tutorial exit must start closed below 95 percent")
 	_expect(exit_door != null and exit_door.door_panel.collision_layer == 1, "Closed tutorial exit does not block passage")
 
@@ -67,22 +65,6 @@ func _run() -> void:
 		_expect(cooldown_notices.is_empty(), "Pickup cooldown still shows a wait notification")
 		_expect("espera" not in String(cooldown_item.get_interaction_prompt()).to_lower(), "Pickup prompt still mentions waiting")
 		manager._pickup_cooldown_remaining = 0.0
-
-		var watch = get_nodes_in_group("lost_item")[0]
-		_expect(manager.collect_lost_item(watch), "Lost watch could not be collected")
-		await process_frame
-		_expect(hud != null and hud._lost_icon_pulse_running, "Lost-item counter icon did not animate on collection")
-		_expect(manager.bag_volume == 0, "Lost items must not consume trash capacity")
-		_expect(manager.deposit_lost_items(), "Future office deposit operation failed")
-		_expect(manager.coins == 25, "The lost item must be worth 25 coins")
-		var lost_box_packed := load("res://scenes/gameplay/lost_found_box.tscn") as PackedScene
-		var lost_box := lost_box_packed.instantiate()
-		main.add_child(lost_box)
-		manager.lost_item_state = "carried"
-		_expect("+25 monedas" in lost_box.get_interaction_prompt(), "Future lost-items box advertises an obsolete reward")
-		manager.lost_item_state = "returned"
-		lost_box.queue_free()
-		await process_frame
 
 		manager.coins = 5000
 		_expect(manager.purchase_upgrade(&"quick_hands"), "Quick Hands I purchase failed")
@@ -279,7 +261,6 @@ func _run() -> void:
 		_expect(loaded_manager.room_completed, "Room completion did not persist")
 		_expect(not loaded_manager.is_exit_unlocked(), "Historical completion reopened a fresh Tutorial run below 95 percent")
 		_expect(loaded_exit_door != null and not loaded_exit_door.is_open, "Tutorial exit did not restart closed after loading")
-		_expect(loaded_manager.lost_item_state == "returned", "Lost-item state did not persist")
 		_expect(loaded_manager.get_node("SealedBags").get_child_count() == 1, "Active sacks did not persist")
 		if loaded_manager.get_node("SealedBags").get_child_count() == 1:
 			var loaded_sack = loaded_manager.get_node("SealedBags").get_child(0)
